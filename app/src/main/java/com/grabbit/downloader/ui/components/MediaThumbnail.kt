@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,7 +80,6 @@ fun MediaThumbnail(
     width: Dp = size,
     height: Dp = size,
     durationText: String = "",
-    isFavorite: Boolean = false,
     showCategoryBadge: Boolean = true,
 ) {
     val colors = GrabbitThemeTokens.colors
@@ -110,24 +107,6 @@ fun MediaThumbnail(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
-            if (isFavorite) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.68f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Star,
-                        contentDescription = "Favorite",
-                        tint = Color(0xFFF6AD55),
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            }
             if (durationText.isNotBlank()) {
                 Box(
                     modifier = Modifier
@@ -177,17 +156,6 @@ fun MediaThumbnail(
                 tint = fallbackIconTint,
                 modifier = Modifier.size(iconSize),
             )
-            if (isFavorite) {
-                Icon(
-                    imageVector = Icons.Filled.Star,
-                    contentDescription = "Favorite",
-                    tint = colors.tertiary,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(12.dp),
-                )
-            }
             if (durationText.isNotBlank()) {
                 Box(
                     modifier = Modifier

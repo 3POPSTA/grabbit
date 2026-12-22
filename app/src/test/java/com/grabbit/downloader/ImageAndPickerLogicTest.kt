@@ -1,5 +1,6 @@
 package com.grabbit.downloader
 
+import com.grabbit.downloader.data.MainTab
 import com.grabbit.downloader.data.LinkAnalysisUiModel
 import com.grabbit.downloader.data.LinkMetadataHelper
 import com.grabbit.downloader.data.MediaCategory
@@ -13,7 +14,6 @@ import com.grabbit.downloader.data.VaultFilter
 import com.grabbit.downloader.data.VideoQuality
 import com.grabbit.downloader.data.WebPageMediaScraper
 import com.grabbit.downloader.ui.GrabbitUiState
-import com.grabbit.downloader.ui.player.PlayerAspectRatio
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -138,9 +138,25 @@ class ImageAndPickerLogicTest {
     }
 
     @Test
-    fun playerStartsAtNineBySixteen() {
-        assertEquals("9:16", PlayerAspectRatio.DEFAULT.label)
-        assertEquals(9f / 16f, PlayerAspectRatio.DEFAULT.value)
+    fun playerScrollsThroughTheListTheUserOpenedItFrom() {
+        fun saved(id: String, category: MediaCategory, at: Long) = SavedMediaItem(
+            id = id, title = id, category = category, sizeLabel = "", sizeBytes = 0L, formatLabel = "", dateLabel = "",
+            savedTimestampMs = at, sourceUrl = "", localFilePath = "", durationSeconds = 0,
+        )
+        val home = GrabbitUiState(
+            appState = PersistedAppState(
+                savedItems = listOf(
+                    saved("old", MediaCategory.VIDEO, 1L),
+                    saved("song", MediaCategory.MUSIC, 2L),
+                    saved("new", MediaCategory.VIDEO, 3L),
+                ),
+            ),
+        )
+        assertEquals(listOf("new", "song", "old"), home.queueFor("song"))
+
+        val videos = home.copy(selectedTab = MainTab.DOWNLOADS, vaultFilter = VaultFilter.VIDEOS)
+        assertEquals(listOf("old", "new"), videos.queueFor("new"))
+        assertEquals(listOf("new"), videos.copy(playerQueue = listOf("deleted", "new")).playerItems.map { it.id })
     }
 
     @Test

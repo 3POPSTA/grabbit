@@ -19,8 +19,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
@@ -29,6 +32,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.SwipeVertical
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -208,7 +213,6 @@ fun SavedMediaCard(
             iconSize = 40.dp,
             fallbackIconTint = item.category.tint,
             durationText = item.durationLabel(),
-            isFavorite = item.isFavorite,
         )
         Row(
             modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 10.dp),
@@ -278,7 +282,6 @@ fun SavedMediaRow(
             iconSize = 28.dp,
             fallbackIconTint = item.category.tint,
             durationText = item.durationLabel(),
-            isFavorite = item.isFavorite,
         )
 
         Column(
@@ -441,6 +444,102 @@ fun MediaOptionsBottomSheet(
     }
 }
 
+private val PlayerSpeeds = listOf(0.25f, 0.5f, 1f, 1.5f, 2f)
+
+private fun speedLabel(speed: Float): String = "${speed.toString().removeSuffix(".0")}×"
+
+/** The player's 3-dots menu. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlayerOptionsSheet(
+    item: SavedMediaItem,
+    speed: Float,
+    autoScroll: Boolean,
+    onSpeedChange: (Float) -> Unit,
+    onAutoScrollChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    onShare: () -> Unit,
+    onDetails: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val colors = GrabbitThemeTokens.colors
+    val type = GrabbitThemeTokens.typography
+    var confirmDelete by remember(item.id) { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = colors.surfaceContainerLowest,
+        contentColor = colors.onSurface,
+        tonalElevation = 0.dp,
+    ) {
+        SheetSystemBars()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OptionSheetRow(Icons.Outlined.Share, colors.onSurface, "Share", colors.onSurface, onShare)
+            OptionSheetRow(Icons.Outlined.Info, colors.onSurface, "Details", colors.onSurface, onDetails)
+            if (item.category != MediaCategory.IMAGE) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Icon(Icons.Outlined.Speed, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(22.dp))
+                    Text("Speed", style = type.labelLg, color = colors.onSurface)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    PlayerSpeeds.forEach { option ->
+                        val chosen = option == speed
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(CircleShape)
+                                .background(if (chosen) colors.primary else colors.surfaceContainer)
+                                .selectable(selected = chosen, role = Role.RadioButton) { onSpeedChange(option) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = speedLabel(option),
+                                style = type.labelSm,
+                                color = if (chosen) colors.onPrimary else colors.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+            OptionSheetRow(
+                icon = Icons.Outlined.SwipeVertical,
+                iconTint = colors.onSurface,
+                label = "Auto scroll",
+                textColor = colors.onSurface,
+                onClick = { onAutoScrollChange(!autoScroll) },
+            ) {
+                GrabbitSwitch(checked = autoScroll, onCheckedChange = onAutoScrollChange, label = "Auto scroll")
+            }
+            OptionSheetRow(
+                icon = Icons.Outlined.Delete,
+                iconTint = colors.error,
+                label = if (confirmDelete) "Tap again to delete" else "Delete",
+                textColor = colors.error,
+                onClick = { if (confirmDelete) onDelete() else confirmDelete = true },
+            )
+        }
+    }
+}
+
 @Composable
 private fun OptionSheetRow(
     icon: ImageVector,
@@ -448,6 +547,7 @@ private fun OptionSheetRow(
     label: String,
     textColor: Color,
     onClick: () -> Unit,
+    trailing: @Composable () -> Unit = {},
 ) {
     val type = GrabbitThemeTokens.typography
     Row(
@@ -470,7 +570,9 @@ private fun OptionSheetRow(
             text = label,
             style = type.labelLg,
             color = textColor,
+            modifier = Modifier.weight(1f),
         )
+        trailing()
     }
 }
 
@@ -597,7 +699,6 @@ fun MediaDetailsDialog(
                 if (item.durationSeconds > 0) {
                     DetailRow("Length", LinkMetadataHelper.formatDuration(item.durationSeconds))
                 }
-                DetailRow("Favorite", if (item.isFavorite) "Yes" else "No")
                 DetailRow("Saved", item.dateLabel)
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("Source link", style = type.bodySm, color = colors.onSurfaceVariant)

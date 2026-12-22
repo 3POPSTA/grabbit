@@ -65,7 +65,7 @@ Grabbit is grab + rabbit. The logo is a rabbit whose nose is a download arrow, o
 - **Play Red** (`#D6153F` light / `#FF5C78` dark): the primary action, active progress, the selected tab and video.
 - **Midnight** (`#0F0F23` light / `#1A1A26` dark): the Save panel on Home. Selected filters use the strongest neutral: midnight in light, near-white in dark.
 - **Media types:** video is red, music is violet (`#5B3FD6` light / `#B7A6FF` dark), images are blue (`#0B5FB3` light / `#86BDF8` dark). Always paired with an icon or format name, never color alone.
-- **Paused Amber** (`#8A4B00` light / `#F6B65C` dark): paused, waiting for Wi-Fi and favorites.
+- **Paused Amber** (`#8A4B00` light / `#F6B65C` dark): paused and waiting for Wi-Fi.
 - **Danger** (`#B3261E` light / `#FFB4AB` dark): failures, Delete and Clear History.
 - **Neutrals:** ground (`#F7F7F9` light / `#0A0A10` dark), card (`#FFFFFF` light / `#15151E` dark), control (`#E9E9EF` light / `#262633` dark), text (`#0F0F23` light / `#F8FAFC` dark), muted text (`#56566B` light / `#A9AFC0` dark).
 
@@ -94,18 +94,18 @@ No shadows, card borders or divider lines. Surfaces separate by tone and spacing
 - **Downloads row:** its own card, 128×72dp picture, title, format badge and size, then source and date.
 - **Quality picker:** opens on tap, shows progress until the real qualities are known, then two columns of tiles. Pictures get one column with previews.
 - **Navigation:** three tabs, wash pill on the selected one. The active count appears on Home only.
-- **Player:** always dark, 9:16 by default with other ratios in the corner menu.
+- **Player:** a full-screen vertical feed of the list it was opened from; videos, songs and images all fill the screen (a centred 9:16 column on wide screens). Swipe for the next file, tap to pause, hold for 2×, double-tap a side to skip 5 seconds, pinch in to see the whole picture. Everything else is in the 3-dots sheet: Share, Details, Speed, Auto scroll, Delete.
 
 ## Do
 
 - Keep touch targets at 48×48dp or more with 8dp between them.
 - Take every color from `GrabbitThemeTokens.colors` (the player uses `DarkGrabbitPalette`).
 - Keep motion between 140 and 200ms and tied to a change of state.
-- Call `SheetSystemBars()` in every bottom sheet and `DarkSystemBars()` in every full-screen viewer.
+- Call `SheetSystemBars()` in every bottom sheet and keep `DarkSystemBars()` in the player.
 
 ## Don't
 
 - Add helper text, slogans or lists of supported sites.
 - Show empty sections or a number on the Downloads tab.
-- Tint, blur or cover the user's pictures beyond the duration, type and favorite marks.
+- Tint, blur or cover the user's pictures beyond the duration and type marks.
 - Add gradients, shadows, all-caps labels or cards inside cards.

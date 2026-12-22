@@ -31,6 +31,7 @@ data class GrabbitUiState(
     val vaultFilter: VaultFilter = VaultFilter.ALL,
     val optionsSheetItemId: String? = null,
     val playerItemId: String? = null,
+    val playerQueue: List<String> = emptyList(),
     val renameDialogItemId: String? = null,
     val detailsDialogItemId: String? = null,
     val showClearHistoryDialog: Boolean = false,
@@ -72,6 +73,17 @@ data class GrabbitUiState(
                 matchesCat && matchesQuery
             }
         }
+
+    /** What the player scrolls through: the list the user is looking at, or everything, newest first. */
+    fun queueFor(itemId: String): List<String> {
+        val visible = if (selectedTab == MainTab.DOWNLOADS) filteredVaultItems else emptyList()
+        return visible.ifEmpty { appState.savedItems.sortedByDescending { it.savedTimestampMs } }
+            .map { it.id }
+            .let { ids -> if (itemId in ids) ids else listOf(itemId) + ids }
+    }
+
+    val playerItems: List<SavedMediaItem>
+        get() = playerQueue.mapNotNull(::findSavedItem)
 
     fun findSavedItem(id: String?): SavedMediaItem? =
         id?.let { target -> appState.savedItems.firstOrNull { it.id == target } }
@@ -309,7 +321,7 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun openPlayer(itemId: String) {
-        _uiState.update { it.copy(optionsSheetItemId = null, playerItemId = itemId) }
+        _uiState.update { it.copy(optionsSheetItemId = null, playerItemId = itemId, playerQueue = it.queueFor(itemId)) }
     }
 
     fun closePlayer() {
@@ -337,16 +349,15 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(detailsDialogItemId = null) }
     }
 
-    fun toggleFavorite(itemId: String) {
-        repository.toggleFavorite(itemId)
-    }
-
     fun deleteSavedItem(itemId: String) {
         repository.deleteSavedItem(itemId)
         _uiState.update { current ->
+            // The player moves on to the next file and closes only when none are left
+            val remaining = current.playerQueue - itemId
             current.copy(
+                playerQueue = remaining,
                 optionsSheetItemId = if (current.optionsSheetItemId == itemId) null else current.optionsSheetItemId,
-                playerItemId = if (current.playerItemId == itemId) null else current.playerItemId,
+                playerItemId = if (remaining.isEmpty()) null else current.playerItemId,
                 detailsDialogItemId = if (current.detailsDialogItemId == itemId) null else current.detailsDialogItemId,
                 toastMessage = "Removed from Downloads",
             )

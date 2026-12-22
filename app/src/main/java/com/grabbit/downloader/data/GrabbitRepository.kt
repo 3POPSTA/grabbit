@@ -1055,16 +1055,6 @@ class GrabbitRepository(
         }
     }
 
-    fun toggleFavorite(id: String) {
-        updateAndPersist { current ->
-            current.copy(
-                savedItems = current.savedItems.map { item ->
-                    if (item.id == id) item.copy(isFavorite = !item.isFavorite) else item
-                },
-            )
-        }
-    }
-
     fun deleteSavedItem(id: String) {
         val target = _state.value.savedItems.firstOrNull { it.id == id }
         if (target != null) {

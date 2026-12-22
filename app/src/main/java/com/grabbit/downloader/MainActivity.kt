@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.grabbit.downloader.data.MainTab
-import com.grabbit.downloader.data.MediaCategory
 import com.grabbit.downloader.data.MediaShareHelper
 import com.grabbit.downloader.data.SavedMediaItem
 import com.grabbit.downloader.ui.GrabbitViewModel
@@ -39,8 +38,7 @@ import com.grabbit.downloader.ui.components.MediaDetailsDialog
 import com.grabbit.downloader.ui.components.MediaOptionsBottomSheet
 import com.grabbit.downloader.ui.components.QualityPickerBottomSheet
 import com.grabbit.downloader.ui.components.RenameMediaDialog
-import com.grabbit.downloader.ui.player.ImageViewerModal
-import com.grabbit.downloader.ui.player.MediaPlayerModal
+import com.grabbit.downloader.ui.player.ReelsPlayer
 import com.grabbit.downloader.ui.screens.DownloadsScreen
 import com.grabbit.downloader.ui.screens.SettingsScreen
 import com.grabbit.downloader.ui.screens.VaultScreen
@@ -201,27 +199,21 @@ private fun GrabbitApp(
             }
         }
 
-        // Full-screen viewer for whatever the user opened
-        uiState.findSavedItem(uiState.playerItemId)?.let { item ->
-            if (item.category == MediaCategory.IMAGE) {
-                ImageViewerModal(
-                    item = item,
-                    onDismiss = viewModel::closePlayer,
-                    onToggleFavorite = { viewModel.toggleFavorite(item.id) },
-                    onShare = { onShareItem(item) },
-                    onDelete = { viewModel.deleteSavedItem(item.id) },
-                )
-            } else {
-                MediaPlayerModal(
-                    item = item,
-                    keepMusicPlaying = uiState.appState.settings.keepMusicPlaying,
-                    onDismiss = viewModel::closePlayer,
-                    onToggleFavorite = { viewModel.toggleFavorite(item.id) },
-                    onShare = { onShareItem(item) },
-                    onRename = { viewModel.openRenameDialog(item.id) },
-                    onDelete = { viewModel.deleteSavedItem(item.id) },
-                )
-            }
+        // Full-screen feed for whatever the user opened
+        val playerItems = uiState.playerItems
+        uiState.playerItemId?.takeIf { playerItems.isNotEmpty() }?.let { startId ->
+            ReelsPlayer(
+                items = playerItems,
+                startItemId = startId,
+                keepMusicPlaying = uiState.appState.settings.keepMusicPlaying,
+                autoScroll = uiState.appState.settings.autoScroll,
+                detailsOpen = uiState.detailsDialogItemId != null,
+                onAutoScrollChange = { on -> viewModel.updateSettings { it.copy(autoScroll = on) } },
+                onDismiss = viewModel::closePlayer,
+                onShare = onShareItem,
+                onDetails = { item -> viewModel.openDetailsDialog(item.id) },
+                onDelete = { item -> viewModel.deleteSavedItem(item.id) },
+            )
         }
     }
 

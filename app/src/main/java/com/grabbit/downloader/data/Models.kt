@@ -171,6 +171,7 @@ data class AppSettings(
     val notifyWhenSaved: Boolean = true,
     val darkMode: Boolean = false,
     val dynamicColor: Boolean = false,
+    val autoScroll: Boolean = false,
 )
 
 @Serializable
