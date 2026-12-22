@@ -1,0 +1,27 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Local tooling, not part of the app
+.idea/
+.kotlin/
+.agents/
+.claude/
+.impeccable/
+skills-lock.json
+*.jks
+*.keystore
+.env*

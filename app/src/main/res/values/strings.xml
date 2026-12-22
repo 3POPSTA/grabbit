@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Grabbit</string>
+    <string name="notification_channel_saved">Saved files</string>
+    <string name="notification_channel_saved_desc">Alerts when a file finishes saving</string>
+</resources>
