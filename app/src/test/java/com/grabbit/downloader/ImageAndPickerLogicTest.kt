@@ -15,6 +15,7 @@ import com.grabbit.downloader.data.VideoQuality
 import com.grabbit.downloader.data.WebPageMediaScraper
 import com.grabbit.downloader.ui.GrabbitUiState
 import org.junit.Test
+import com.grabbit.downloader.ui.player.fillsStage
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -178,5 +179,12 @@ class ImageAndPickerLogicTest {
             """{"t":"","i":[{"u":"https://a.fbcdn.net/v/1/pic_n.jpg?s=640","w":640,"h":640},{"u":"https://a.fbcdn.net/v/1/pic_n.jpg?s=1080","w":1080,"h":1080}]}""",
         )
         assertEquals(listOf("https://a.fbcdn.net/v/1/pic_n.jpg?s=1080"), page?.images?.map { it.url })
+    }
+
+    @Test
+    fun onlyScreenShapedMediaFillsThePlayer() {
+        assertTrue(fillsStage(1080f / 1920f))
+        assertTrue(fillsStage(1080f / 2400f))
+        listOf(1920f / 1080f, 4f / 3f, 1f, 4f / 5f, 0.2f, 0f).forEach { assertFalse(fillsStage(it), "ratio $it") }
     }
 }

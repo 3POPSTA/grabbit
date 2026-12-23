@@ -24,15 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.HighQuality
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -45,7 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -61,10 +57,8 @@ import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
-    historyClearedFeedback: Boolean,
     contentPadding: PaddingValues,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
-    onClearHistoryClicked: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = GrabbitThemeTokens.colors
@@ -268,49 +262,6 @@ fun SettingsScreen(
                                     },
                                 )
                             }
-                        }
-                    }
-                }
-            }
-
-            // Storage & destructive action isolated at bottom
-            item(key = "clear_history") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Storage & data",
-                        style = type.headlineMd,
-                        color = colors.onSurface,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Button(
-                        onClick = onClearHistoryClicked,
-                        enabled = !historyClearedFeedback,
-                        shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.errorContainer,
-                            contentColor = colors.onErrorContainer,
-                            disabledContainerColor = colors.errorContainer,
-                            disabledContentColor = colors.onErrorContainer,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .alpha(if (historyClearedFeedback) 0.6f else 1f),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteSweep,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Text(
-                                text = if (historyClearedFeedback) "History Cleared" else "Clear History",
-                                style = type.labelLg,
-                            )
                         }
                     }
                 }

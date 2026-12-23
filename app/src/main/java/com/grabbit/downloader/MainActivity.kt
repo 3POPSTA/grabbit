@@ -30,7 +30,6 @@ import com.grabbit.downloader.data.MainTab
 import com.grabbit.downloader.data.MediaShareHelper
 import com.grabbit.downloader.data.SavedMediaItem
 import com.grabbit.downloader.ui.GrabbitViewModel
-import com.grabbit.downloader.ui.components.ClearHistoryDialog
 import com.grabbit.downloader.ui.components.GrabbitBottomNav
 import com.grabbit.downloader.ui.components.GrabbitNavRail
 import com.grabbit.downloader.ui.components.GrabbitTopBar
@@ -56,7 +55,9 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         // A rotation redelivers the same intent; only a fresh launch carries a new link
-        if (savedInstanceState == null) handleIncomingIntent(intent)
+        // Reopening from the recent apps screen replays the old share, so that is skipped too
+        val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) handleIncomingIntent(intent)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -189,10 +190,8 @@ private fun GrabbitApp(
 
                         MainTab.SETTINGS -> SettingsScreen(
                             settings = uiState.appState.settings,
-                            historyClearedFeedback = uiState.historyClearedFeedback,
                             contentPadding = zeroPadding,
                             onUpdateSettings = viewModel::updateSettings,
-                            onClearHistoryClicked = viewModel::showClearHistoryDialog,
                         )
                     }
                 }
@@ -247,14 +246,6 @@ private fun GrabbitApp(
         MediaDetailsDialog(
             item = item,
             onDismiss = viewModel::closeDetailsDialog,
-        )
-    }
-
-    // Clear History Confirmation Dialog
-    if (uiState.showClearHistoryDialog) {
-        ClearHistoryDialog(
-            onDismiss = viewModel::dismissClearHistoryDialog,
-            onConfirm = viewModel::confirmClearHistory,
         )
     }
 

@@ -66,7 +66,7 @@ Grabbit is grab + rabbit. The logo is a rabbit whose nose is a download arrow, o
 - **Midnight** (`#0F0F23` light / `#1A1A26` dark): the Save panel on Home. Selected filters use the strongest neutral: midnight in light, near-white in dark.
 - **Media types:** video is red, music is violet (`#5B3FD6` light / `#B7A6FF` dark), images are blue (`#0B5FB3` light / `#86BDF8` dark). Always paired with an icon or format name, never color alone.
 - **Paused Amber** (`#8A4B00` light / `#F6B65C` dark): paused and waiting for Wi-Fi.
-- **Danger** (`#B3261E` light / `#FFB4AB` dark): failures, Delete and Clear History.
+- **Danger** (`#B3261E` light / `#FFB4AB` dark): failures and Delete.
 - **Neutrals:** ground (`#F7F7F9` light / `#0A0A10` dark), card (`#FFFFFF` light / `#15151E` dark), control (`#E9E9EF` light / `#262633` dark), text (`#0F0F23` light / `#F8FAFC` dark), muted text (`#56566B` light / `#A9AFC0` dark).
 
 All text pairs measure at least 4.5:1 in both themes. Icons and control shapes measure at least 3:1. With "Match wallpaper colors" on, Android supplies every color except success, music and image.
@@ -88,13 +88,13 @@ No shadows, card borders or divider lines. Surfaces separate by tone and spacing
 
 ## Components
 
-- **Save panel:** midnight block with a 64dp link field, inline Paste (becomes Clear) and a 60dp red Grab it.
+- **Save panel:** midnight block with a 64dp link field, an icon-only Paste (becomes Clear) and a 60dp red Grab it.
 - **Grabbing now:** only while downloading. Thumbnail, title, 48dp round Pause/Resume and Cancel, 10dp progress bar, live status line.
 - **Recent grabs:** only when something is saved. A sideways row of 248dp cards with 16:9 pictures; the next card peeks in.
 - **Downloads row:** its own card, 128×72dp picture, title, format badge and size, then source and date.
 - **Quality picker:** opens on tap, shows progress until the real qualities are known, then two columns of tiles. Pictures get one column with previews.
 - **Navigation:** three tabs, wash pill on the selected one. The active count appears on Home only.
-- **Player:** a full-screen vertical feed of the list it was opened from; videos, songs and images all fill the screen (a centred 9:16 column on wide screens). Swipe for the next file, tap to pause, hold for 2×, double-tap a side to skip 5 seconds, pinch in to see the whole picture. Everything else is in the 3-dots sheet: Share, Details, Speed, Auto scroll, Delete.
+- **Player:** a full-screen vertical feed of the list it was opened from; files shaped like the screen (about 9:16) fill it, anything else is shown whole on black (a centred 9:16 column on wide screens). Back, name, source and the 3 dots sit at the top; only the progress line is at the bottom. Swipe for the next file, tap to pause, hold for 2×, double-tap a side to skip 5 seconds, pinch out to fill or in to see the whole picture. Everything else is in the 3-dots sheet: Share, Details, Speed, Auto scroll, Delete.
 
 ## Do
 

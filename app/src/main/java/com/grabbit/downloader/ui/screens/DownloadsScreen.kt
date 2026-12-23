@@ -320,27 +320,19 @@ private fun SaveLinkCard(
                     )
                 }
             } else {
-                Row(
+                Box(
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
+                        .size(48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(colors.surfaceContainer)
-                        .clickable(role = Role.Button, onClick = onPasteClicked)
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        .clickable(role = Role.Button, onClick = onPasteClicked),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.ContentPaste,
-                        contentDescription = null,
+                        contentDescription = "Paste",
                         tint = colors.onSurface,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = "Paste",
-                        style = type.labelSm,
-                        color = colors.onSurface,
-                        maxLines = 1,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }

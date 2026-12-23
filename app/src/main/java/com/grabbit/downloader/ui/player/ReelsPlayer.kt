@@ -9,12 +9,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,10 +42,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Forward5
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Replay5
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -70,9 +71,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -86,6 +90,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -141,6 +146,7 @@ fun ReelsPlayer(
     var wantsToPlay by remember { mutableStateOf(true) }
     var ended by remember { mutableStateOf(false) }
     var firstFrameShown by remember { mutableStateOf(false) }
+    var videoRatio by remember { mutableFloatStateOf(0f) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var inForeground by remember { mutableStateOf(true) }
@@ -185,6 +191,12 @@ fun ReelsPlayer(
                 wantsToPlay = playWhenReady
             }
 
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.height > 0) {
+                    videoRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                }
+            }
+
             override fun onRenderedFirstFrame() {
                 firstFrameShown = true
             }
@@ -207,6 +219,7 @@ fun ReelsPlayer(
         holding = false
         ended = false
         firstFrameShown = false
+        videoRatio = 0f
         positionMs = 0L
         durationMs = (currentItem?.durationSeconds ?: 0) * 1000L
         val file = currentItem?.takeIf { it.category != MediaCategory.IMAGE }?.existingFile()
@@ -257,7 +270,7 @@ fun ReelsPlayer(
     LaunchedEffect(currentItem?.id, wantsToPlay) {
         while (wantsToPlay && !isImage) {
             positionMs = player.currentPosition.coerceAtLeast(0L)
-            delay(100L)
+            delay(33L)
         }
     }
 
@@ -318,25 +331,56 @@ fun ReelsPlayer(
                 showPoster = !active || !firstFrameShown,
                 paused = active && (!wantsToPlay || (ended && !autoAdvance)),
                 holding = active && holding,
-                positionMs = if (active) positionMs else 0L,
+                positionMs = { if (active) positionMs else 0L },
+                videoRatio = if (active) videoRatio else 0f,
                 durationMs = if (active) durationMs else item.durationSeconds * 1000L,
                 onTogglePlay = ::togglePlay,
                 onHoldChange = { held -> holding = held && player.playWhenReady && !ended },
                 onSeek = ::seekTo,
-                onMore = { menuOpen = true },
             )
         }
 
         AnimatedVisibility(visible = !holding, enter = fadeIn(), exit = fadeOut()) {
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)))
+                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent)))
                     .statusBarsPadding()
-                    .padding(start = 8.dp, top = 8.dp, bottom = 32.dp),
+                    .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 32.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White)
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                ) {
+                    Text(
+                        text = currentItem?.title.orEmpty(),
+                        style = GrabbitThemeTokens.typography.titleMd,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val source = currentItem?.platform.orEmpty()
+                    if (source.isNotBlank() && source != "Web") {
+                        Text(
+                            text = source,
+                            style = GrabbitThemeTokens.typography.bodySm,
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = "More options",
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp),
+                    )
                 }
             }
         }
@@ -366,6 +410,9 @@ fun ReelsPlayer(
     }
 }
 
+/** Only pictures shaped like the screen fill it. Anything wider or much taller is shown whole. */
+internal fun fillsStage(ratio: Float): Boolean = ratio in 0.44f..0.6f
+
 private fun SavedMediaItem.existingFile(): File? =
     localFilePath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
 
@@ -376,17 +423,18 @@ private fun ReelPage(
     showPoster: Boolean,
     paused: Boolean,
     holding: Boolean,
-    positionMs: Long,
+    positionMs: () -> Long,
+    videoRatio: Float,
     durationMs: Long,
     onTogglePlay: () -> Unit,
     onHoldChange: (Boolean) -> Unit,
     onSeek: (Long) -> Unit,
-    onMore: () -> Unit,
 ) {
     val type = GrabbitThemeTokens.typography
     val isImage = item.category == MediaCategory.IMAGE
     val fileExists = remember(item.localFilePath) { item.existingFile() != null }
-    var showWhole by remember(item.id) { mutableStateOf(false) }
+    // Null until the user pinches: then the shape of the file no longer decides
+    var pinchedFill by remember(item.id) { mutableStateOf<Boolean?>(null) }
     var pinch by remember(item.id) { mutableFloatStateOf(1f) }
     var pan by remember(item.id) { mutableStateOf(Offset.Zero) }
     var skipped by remember(item.id) { mutableLongStateOf(0L) }
@@ -421,7 +469,7 @@ private fun ReelPage(
                                 event.changes.forEach { it.consume() }
                             }
                         } while (event.changes.any { it.pressed })
-                        if (pinch < 0.85f) showWhole = true else if (pinch > 1.15f) showWhole = false
+                        if (pinch < 0.85f) pinchedFill = false else if (pinch > 1.15f) pinchedFill = true
                         pinch = 1f
                         pan = Offset.Zero
                     }
@@ -440,13 +488,13 @@ private fun ReelPage(
             ) {
                 when {
                     !fileExists -> Text("File not found", style = type.bodyMd, color = Color.White)
-                    isImage -> ReelImage(item = item, fill = !showWhole)
+                    isImage -> ReelImage(item = item, pinchedFill = pinchedFill)
                     else -> {
                         if (player != null && item.category == MediaCategory.VIDEO) {
-                            ReelVideo(player = player, fill = !showWhole)
+                            ReelVideo(player = player, fill = pinchedFill ?: fillsStage(videoRatio))
                         }
                         if (showPoster || item.category == MediaCategory.MUSIC) {
-                            ReelPoster(item = item, fill = !showWhole)
+                            ReelPoster(item = item, pinchedFill = pinchedFill)
                         }
                     }
                 }
@@ -457,7 +505,7 @@ private fun ReelPage(
                 Row(modifier = Modifier.fillMaxSize()) {
                     val skip: (Long) -> Unit = { delta ->
                         skipped = delta
-                        currentOnSeek(currentPosition + delta)
+                        currentOnSeek(currentPosition() + delta)
                     }
                     Box(
                         modifier = Modifier
@@ -524,19 +572,12 @@ private fun ReelPage(
             }
 
             AnimatedVisibility(
-                visible = !holding,
+                visible = !holding && !isImage && fileExists && durationMs > 0L,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                ReelInfo(
-                    item = item,
-                    showProgress = !isImage && fileExists && durationMs > 0L,
-                    positionMs = positionMs,
-                    durationMs = durationMs,
-                    onSeek = onSeek,
-                    onMore = onMore,
-                )
+                ReelProgress(positionMs = positionMs, durationMs = durationMs, onSeek = onSeek)
             }
         }
     }
@@ -584,7 +625,7 @@ private fun ReelVideo(player: Player, fill: Boolean) {
 
 /** Cover art for songs, and the picture shown until a video's first frame is ready. */
 @Composable
-private fun ReelPoster(item: SavedMediaItem, fill: Boolean) {
+private fun ReelPoster(item: SavedMediaItem, pinchedFill: Boolean?) {
     val cover = rememberMediaThumbnail(
         id = item.id,
         localFilePath = item.localFilePath,
@@ -593,6 +634,7 @@ private fun ReelPoster(item: SavedMediaItem, fill: Boolean) {
         sourceUrl = item.sourceUrl,
     )
     if (cover != null) {
+        val fill = pinchedFill ?: fillsStage(cover.width.toFloat() / cover.height)
         Image(
             bitmap = cover,
             contentDescription = null,
@@ -613,121 +655,68 @@ private fun ReelPoster(item: SavedMediaItem, fill: Boolean) {
     }
 }
 
+/** Line and dot are drawn together, so the dot always sits exactly on the end of the line. */
 @Composable
-private fun ReelInfo(
-    item: SavedMediaItem,
-    showProgress: Boolean,
-    positionMs: Long,
-    durationMs: Long,
-    onSeek: (Long) -> Unit,
-    onMore: () -> Unit,
-) {
-    val type = GrabbitThemeTokens.typography
+private fun ReelProgress(positionMs: () -> Long, durationMs: Long, onSeek: (Long) -> Unit) {
+    var dragged by remember { mutableStateOf<Float?>(null) }
+    val dragging = dragged != null
+    val seek by rememberUpdatedState(onSeek)
+    val fraction = { (dragged ?: (positionMs().toFloat() / durationMs)).coerceIn(0f, 1f) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.45f to Color.Black.copy(alpha = 0.5f),
-                    1f to Color.Black.copy(alpha = 0.8f),
-                ),
-            )
-            .padding(top = 72.dp)
-            .navigationBarsPadding(),
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, bottom = if (showProgress) 0.dp else 16.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(bottom = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = item.title,
-                    style = type.titleMd,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (item.platform.isNotBlank() && item.platform != "Web") {
-                    Text(text = item.platform, style = type.bodySm, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
-                }
-            }
-            IconButton(onClick = onMore, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = Icons.Outlined.MoreVert,
-                    contentDescription = "More options",
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-        }
-        if (showProgress) ReelProgress(positionMs, durationMs, onSeek)
-    }
-}
-
-/** A thin line that thickens and shows the time while the user drags it. */
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ReelProgress(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
-    val type = GrabbitThemeTokens.typography
-    var dragged by remember { mutableStateOf<Float?>(null) }
-    val dragging = dragged != null
-    val shown = (dragged ?: positionMs.toFloat()).coerceIn(0f, durationMs.toFloat())
-
-    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (dragging) {
+        dragged?.let {
             Text(
-                text = "${LinkMetadataHelper.formatDuration((shown / 1000f).toInt())} / " +
+                text = "${LinkMetadataHelper.formatDuration((it * durationMs / 1000f).toInt())} / " +
                     LinkMetadataHelper.formatDuration((durationMs / 1000L).toInt()),
-                style = type.tabularBadge,
+                style = GrabbitThemeTokens.typography.tabularBadge,
                 color = Color.White,
             )
         }
-        Slider(
-            value = shown,
-            onValueChange = { dragged = it },
-            onValueChangeFinished = {
-                dragged?.let { onSeek(it.toLong()) }
-                dragged = null
-            },
-            valueRange = 0f..durationMs.toFloat(),
-            thumb = {
-                Box(
-                    modifier = Modifier
-                        .size(if (dragging) 16.dp else 8.dp)
-                        .clip(CircleShape)
-                        .background(Color.White),
-                )
-            },
-            track = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (dragging) 6.dp else 3.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.35f)),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(shown / durationMs.toFloat())
-                            .fillMaxHeight()
-                            .background(DarkGrabbitPalette.primary),
-                    )
-                }
-            },
+        Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .height(32.dp)
-                .semantics { contentDescription = "Position" },
-        )
+                .height(40.dp)
+                .semantics {
+                    contentDescription = "Position"
+                    progressBarRangeInfo = ProgressBarRangeInfo(fraction(), 0f..1f)
+                    setProgress { target ->
+                        seek((target * durationMs).toLong())
+                        true
+                    }
+                }
+                .pointerInput(durationMs) {
+                    detectTapGestures { seek((it.x / size.width * durationMs).toLong()) }
+                }
+                .pointerInput(durationMs) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragged = (it.x / size.width).coerceIn(0f, 1f) },
+                        onDragEnd = {
+                            dragged?.let { seek((it * durationMs).toLong()) }
+                            dragged = null
+                        },
+                        onDragCancel = { dragged = null },
+                    ) { change, _ ->
+                        change.consume()
+                        dragged = (change.position.x / size.width).coerceIn(0f, 1f)
+                    }
+                },
+        ) {
+            val radius = (if (dragging) 8.dp else 5.dp).toPx()
+            val line = (if (dragging) 5.dp else 3.dp).toPx()
+            val y = size.height / 2f
+            // Inset by the dot's radius so it stays whole at both ends
+            val x = radius + (size.width - radius * 2f) * fraction()
+            drawLine(Color.White.copy(alpha = 0.35f), Offset(radius, y), Offset(size.width - radius, y), line, StrokeCap.Round)
+            drawLine(DarkGrabbitPalette.primary, Offset(radius, y), Offset(x, y), line, StrokeCap.Round)
+            drawCircle(Color.White, radius, Offset(x, y))
+        }
     }
 }
 

@@ -65,15 +65,6 @@ object MediaThumbnailHelper {
         }
     }
 
-    fun clearAll(context: Context) {
-        memoryCache.evictAll()
-        runCatching {
-            val dir = thumbsDir(context)
-            dir.deleteRecursively()
-            dir.mkdirs()
-        }
-    }
-
     fun downloadAndCacheThumbnail(
         context: Context,
         id: String,

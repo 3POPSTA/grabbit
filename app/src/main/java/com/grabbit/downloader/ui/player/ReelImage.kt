@@ -34,7 +34,7 @@ private sealed interface ImageLoad {
 }
 
 @Composable
-internal fun ReelImage(item: SavedMediaItem, fill: Boolean) {
+internal fun ReelImage(item: SavedMediaItem, pinchedFill: Boolean?) {
     val context = LocalContext.current
     val image by produceState<ImageLoad>(ImageLoad.Loading, item.localFilePath) {
         value = withContext(Dispatchers.IO) { loadDrawable(context, File(item.localFilePath)) }
@@ -47,6 +47,8 @@ internal fun ReelImage(item: SavedMediaItem, fill: Boolean) {
         is ImageLoad.Ready -> AndroidView(
             factory = { ctx -> ImageView(ctx).apply { contentDescription = item.title } },
             update = { view ->
+                val shape = state.drawable.intrinsicWidth.toFloat() / state.drawable.intrinsicHeight
+                val fill = pinchedFill ?: fillsStage(shape)
                 view.scaleType = if (fill) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
                 if (view.drawable !== state.drawable) view.setImageDrawable(state.drawable)
             },

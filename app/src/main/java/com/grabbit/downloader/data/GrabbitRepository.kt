@@ -1072,35 +1072,6 @@ class GrabbitRepository(
         }
     }
 
-    fun clearHistory() {
-        val activeIds = _state.value.activeTransfers.map { it.id }
-        activeIds.forEach { id ->
-            runCatching { YoutubeDL.getInstance().destroyProcessById(id) }
-        }
-        transferJobs.values.forEach { it.cancel() }
-        transferJobs.clear()
-        lastPersistMap.clear()
-        lastUiEmitMap.clear()
-
-        _state.value.savedItems.forEach { item ->
-            MediaStoreExporter.deleteFromMediaStore(appContext, item.mediaStoreUri)
-        }
-        MediaThumbnailHelper.clearAll(appContext)
-        runCatching {
-            vaultDir.listFiles()?.forEach { child ->
-                child.deleteRecursively()
-            }
-            stagingRoot.mkdirs()
-            thumbsDir.mkdirs()
-        }
-        updateAndPersist { current ->
-            current.copy(
-                savedItems = emptyList(),
-                activeTransfers = emptyList(),
-            )
-        }
-    }
-
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
         val prevWifiOnly = _state.value.settings.wifiOnly
         updateAndPersist { current ->

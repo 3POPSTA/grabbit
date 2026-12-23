@@ -34,8 +34,6 @@ data class GrabbitUiState(
     val playerQueue: List<String> = emptyList(),
     val renameDialogItemId: String? = null,
     val detailsDialogItemId: String? = null,
-    val showClearHistoryDialog: Boolean = false,
-    val historyClearedFeedback: Boolean = false,
     val qualitySheetModel: LinkAnalysisUiModel? = null,
     val qualitySheetCategory: MediaCategory = MediaCategory.VIDEO,
     val selectedQualityOptionId: String? = null,
@@ -107,13 +105,7 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
     init {
         viewModelScope.launch {
             repository.state.collect { repoState ->
-                _uiState.update { current ->
-                    val hasAnyData = repoState.savedItems.isNotEmpty() || repoState.activeTransfers.isNotEmpty()
-                    current.copy(
-                        appState = repoState,
-                        historyClearedFeedback = if (hasAnyData) false else current.historyClearedFeedback,
-                    )
-                }
+                _uiState.update { it.copy(appState = repoState) }
             }
         }
     }
@@ -270,7 +262,6 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
                 urlInput = "",
                 qualitySheetModel = null,
                 selectedQualityOptionId = null,
-                historyClearedFeedback = false,
                 toastMessage = if (startedImmediately) {
                     null
                 } else {
@@ -367,28 +358,6 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
         repository.updateSettings(transform)
-    }
-
-    fun showClearHistoryDialog() {
-        _uiState.update { it.copy(showClearHistoryDialog = true) }
-    }
-
-    fun dismissClearHistoryDialog() {
-        _uiState.update { it.copy(showClearHistoryDialog = false) }
-    }
-
-    fun confirmClearHistory() {
-        repository.clearHistory()
-        _uiState.update {
-            it.copy(
-                showClearHistoryDialog = false,
-                historyClearedFeedback = true,
-                optionsSheetItemId = null,
-                playerItemId = null,
-                toastMessage = "History cleared",
-            )
-        }
-        refreshStorageLabel()
     }
 
     fun clearToastMessage() {
