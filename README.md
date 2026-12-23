@@ -35,25 +35,20 @@ A site can change at any time, so some links may stop working. Private posts and
 
 ## Install
 
-You need Android 8.0 or newer. The current release is 1.0.0.
+You need a phone or tablet with Android 8.0 or newer and an ARM processor, which covers almost all of them.
 
-1. On your phone, download [Grabbit.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit.apk) (about 216 MB).
+1. On your phone, download [Grabbit.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit.apk) (71 MB).
 2. Open the file. If Android asks, allow your browser to install unknown apps.
-3. Tap **Install**.
+3. Tap **Install**. If you already have Grabbit from this page, it updates and keeps your files.
 
-The file is large because it carries its own media tools (Python, yt-dlp and FFmpeg) for four processor types.
+`Grabbit.apk` works on every supported phone. If you know your processor type, a smaller file does the same:
 
-### Coming in 1.1.0
-
-The code in this repository is version 1.1.0, which is not released yet. It has a new engine written in Rust, and its APKs are much smaller:
-
-| APK | For | Size |
+| File | For | Size |
 |---|---|---|
-| `arm64-v8a` | Most phones from recent years | 38 MB |
-| `armeabi-v7a` | Older 32-bit phones | 36 MB |
-| `universal` | Either of the above | 71 MB |
+| [Grabbit-arm64-v8a.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-arm64-v8a.apk) | Most phones from recent years | 38 MB |
+| [Grabbit-armeabi-v7a.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-armeabi-v7a.apk) | Older 32-bit phones | 36 MB |
 
-Devices with Intel (x86) processors are not covered by these APKs. See the [changelog](CHANGELOG.md) for everything that changed, or [build it yourself](#build-from-source).
+Most of the size is the media tools that Grabbit carries (Python, yt-dlp and FFmpeg). Devices with Intel (x86) processors can use [version 1.0.0](https://github.com/3POPSTA/grabbit/releases/tag/v1.0.0). The [changelog](CHANGELOG.md) lists what is new.
 
 ## How it works
 

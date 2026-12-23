@@ -68,6 +68,8 @@ android {
             useLegacyPackaging = true
             // Already stripped, and the runtime archive is not a real library
             keepDebugSymbols += "**/*.so"
+            // Libraries bring files for every processor; the app must not install where the engine is missing
+            excludes += (setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64") - targetAbis.toSet()).map { "lib/$it/**" }
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
