@@ -1,0 +1,30 @@
+name: Bug report
+description: Something crashed or did not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link that failed
+      description: Only if a download failed. Leave out private links.
+  - type: input
+    id: version
+    attributes:
+      label: Grabbit version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone and Android version
+      placeholder: "Infinix X669, Android 12"
+    validations:
+      required: true

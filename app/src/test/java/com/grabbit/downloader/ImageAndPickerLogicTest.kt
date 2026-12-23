@@ -16,6 +16,7 @@ import com.grabbit.downloader.data.WebPageMediaScraper
 import com.grabbit.downloader.ui.GrabbitUiState
 import org.junit.Test
 import com.grabbit.downloader.ui.player.fillsStage
+import com.grabbit.downloader.ui.player.progressFraction
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -186,5 +187,14 @@ class ImageAndPickerLogicTest {
         assertTrue(fillsStage(1080f / 1920f))
         assertTrue(fillsStage(1080f / 2400f))
         listOf(1920f / 1080f, 4f / 3f, 1f, 4f / 5f, 0.2f, 0f).forEach { assertFalse(fillsStage(it), "ratio $it") }
+    }
+
+    @Test
+    fun progressIsAlwaysAValidFractionEvenWithoutALength() {
+        assertEquals(0f, progressFraction(0L, 0L))
+        assertEquals(0f, progressFraction(5_000L, 0L))
+        assertEquals(0f, progressFraction(5_000L, -1L))
+        assertEquals(0.5f, progressFraction(4_000L, 8_000L))
+        assertEquals(1f, progressFraction(9_000L, 8_000L))
     }
 }

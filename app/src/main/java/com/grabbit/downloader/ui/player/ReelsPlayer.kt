@@ -333,7 +333,8 @@ fun ReelsPlayer(
                 holding = active && holding,
                 positionMs = { if (active) positionMs else 0L },
                 videoRatio = if (active) videoRatio else 0f,
-                durationMs = if (active) durationMs else item.durationSeconds * 1000L,
+                // Right after a swipe the player still holds the previous file, and an image has no length
+                durationMs = durationMs.takeIf { active && it > 0L } ?: (item.durationSeconds * 1000L),
                 onTogglePlay = ::togglePlay,
                 onHoldChange = { held -> holding = held && player.playWhenReady && !ended },
                 onSeek = ::seekTo,
@@ -412,6 +413,10 @@ fun ReelsPlayer(
 
 /** Only pictures shaped like the screen fill it. Anything wider or much taller is shown whole. */
 internal fun fillsStage(ratio: Float): Boolean = ratio in 0.44f..0.6f
+
+/** The bar stays on screen while it fades out, when the length may already be 0. */
+internal fun progressFraction(positionMs: Long, durationMs: Long): Float =
+    if (durationMs <= 0L) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
 
 private fun SavedMediaItem.existingFile(): File? =
     localFilePath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
@@ -661,7 +666,7 @@ private fun ReelProgress(positionMs: () -> Long, durationMs: Long, onSeek: (Long
     var dragged by remember { mutableStateOf<Float?>(null) }
     val dragging = dragged != null
     val seek by rememberUpdatedState(onSeek)
-    val fraction = { (dragged ?: (positionMs().toFloat() / durationMs)).coerceIn(0f, 1f) }
+    val fraction = { dragged ?: progressFraction(positionMs(), durationMs) }
 
     Column(
         modifier = Modifier

@@ -1,0 +1,114 @@
+<div align="center">
+
+<img src="docs/logo.svg" width="112" alt="Grabbit logo: a rabbit with a download arrow for a nose">
+
+# Grabbit
+
+**Save videos, songs and images from a link, then watch them offline.**
+
+[![Build](https://github.com/3POPSTA/grabbit/actions/workflows/build.yml/badge.svg)](https://github.com/3POPSTA/grabbit/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/3POPSTA/grabbit)](https://github.com/3POPSTA/grabbit/releases/latest)
+[![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84)
+
+[**Download the APK**](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit.apk)
+
+</div>
+
+| Home | Downloads | Player | Player menu |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/home.png" width="190" alt="Home screen"> | <img src="docs/screenshots/downloads.png" width="190" alt="Downloads screen"> | <img src="docs/screenshots/player.png" width="190" alt="Full-screen player"> | <img src="docs/screenshots/menu.png" width="190" alt="Player menu"> |
+
+## Features
+
+- **Any link:** paste it, or use Share → Grabbit in another app. It recognises YouTube, Instagram, TikTok, Facebook, X, Pinterest, Reddit, SoundCloud, Vimeo and more, and also looks for media on ordinary web pages.
+- **Quality first:** the real choices for that link are loaded before you pick one, with sizes where the site gives them. Songs can be saved as M4A or MP3.
+- **Download control:** live speed and progress, with pause, resume and cancel.
+- **Scrolling player:** swipe between videos, songs and images. Tap to pause, hold for 2× speed, double-tap a side to skip 5 seconds, or turn on auto scroll.
+- **Your files:** search, filter, rename, share and delete. On Android 10 and newer, each file is also copied to a Grabbit folder in your phone's Movies, Music or Pictures.
+- **Your look:** light, dark or colours matched to your wallpaper (Android 12+).
+- **No ads and no account.**
+
+A site can change at any time, so some links may stop working. Private posts and paid content are not supported.
+
+## Install
+
+You need Android 8.0 or newer.
+
+1. On your phone, download [Grabbit.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit.apk) (about 216 MB).
+2. Open the file. If Android asks, allow your browser to install unknown apps.
+3. Tap **Install**.
+
+The file is large because it carries its own media tools (Python, yt-dlp and FFmpeg) for four processor types, so one APK works on every phone.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Pasted or shared link] --> B[Read the link]
+    B --> C[Show the qualities]
+    C --> D[Download]
+    D --> E[Save the file and its cover]
+    E --> F[Downloads list and player]
+```
+
+1. **Read the link.** `MediaLinkAnalyzer` asks yt-dlp what the link offers. For ordinary pages, `WebPageMediaScraper` reads the page itself, and `RenderedPageImageFinder` loads pages that only add their images with JavaScript.
+2. **Choose.** `QualityPickerBottomSheet` shows the results.
+3. **Download.** yt-dlp and FFmpeg handle streaming sites. Direct files go through `ParallelHttpDownloader`, which fetches files over 1 MB in four parts when the server allows it. A foreground service keeps downloads running when you leave the app.
+4. **Save.** Files are stored in the app's private folder, and on Android 10+ `MediaStoreExporter` copies them to the shared media folders.
+5. **Play.** `ReelsPlayer` shows everything in one feed, using a single Media3 ExoPlayer.
+
+yt-dlp checks for its own updates at most once a day, so fixes for changed sites can arrive without a new version of Grabbit.
+
+## Project structure
+
+```
+app/src/main/java/com/grabbit/downloader/
+├── MainActivity.kt        The only screen host; receives shared links
+├── data/                  Link reading, downloading, saving, covers, settings
+├── service/               Foreground service for running downloads
+└── ui/
+    ├── GrabbitViewModel.kt
+    ├── screens/           Home, Downloads and Settings
+    ├── player/            Full-screen scrolling player
+    ├── components/        Quality picker, menus, cards, navigation
+    └── theme/             Colours, type and dynamic colour
+app/src/test/              Unit tests
+```
+
+**Built with** Kotlin, Jetpack Compose, Material 3, Media3, OkHttp, kotlinx.serialization and [youtubedl-android](https://github.com/JunkFood02/youtubedl-android).
+
+[PRODUCT.md](PRODUCT.md) describes what the app is for, and [DESIGN.md](DESIGN.md) describes how it looks.
+
+## Build from source
+
+You need JDK 17 or newer and the Android SDK (platform 36). The easiest way is to open the folder in Android Studio and press **Run**. From a terminal:
+
+```bash
+git clone https://github.com/3POPSTA/grabbit.git
+cd grabbit
+./gradlew :app:assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testDebugUnitTest    # run the tests
+```
+
+An APK you build yourself is signed with your own key. Android will not install it over the one from the Releases page, so uninstall that first. Uninstalling also removes the files kept inside Grabbit.
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| Internet, network state | Read links, download, and respect "Save on Wi-Fi only" |
+| Notifications | Show progress and tell you when a file is saved |
+| Foreground service, wake lock | Keep downloads and music going in the background |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Found a problem? [Open an issue](https://github.com/3POPSTA/grabbit/issues/new/choose).
+
+## Responsible use
+
+Only download media that you own or have permission to save, and follow the terms of the site it comes from. Grabbit is not affiliated with any of the services named here.
+
+## Licence
+
+[GNU GPL v3.0](LICENSE), the same licence as youtubedl-android, which Grabbit is built on. The bundled fonts (Archivo, Public Sans and JetBrains Mono) are under the SIL Open Font License.
