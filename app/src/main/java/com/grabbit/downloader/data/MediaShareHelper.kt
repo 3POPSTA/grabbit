@@ -3,6 +3,7 @@ package com.grabbit.downloader.data
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
+import com.grabbit.downloader.core.Core
 import java.io.File
 
 object MediaShareHelper {
@@ -19,18 +20,7 @@ object MediaShareHelper {
             }.getOrNull()
 
             if (uri != null) {
-                val mime = when {
-                    file.extension.equals("mp4", true) -> "video/mp4"
-                    file.extension.equals("mp3", true) -> "audio/mpeg"
-                    file.extension.equals("wav", true) -> "audio/wav"
-                    file.extension.equals("m4a", true) -> "audio/mp4"
-                    file.extension.equals("webm", true) -> "video/webm"
-                    LinkMetadataHelper.isImageExtension(file.extension) ->
-                        LinkMetadataHelper.imageMimeForExtension(file.extension)
-                    item.category == MediaCategory.IMAGE -> "image/*"
-                    item.category == MediaCategory.MUSIC -> "audio/*"
-                    else -> "video/*"
-                }
+                val mime = Core.mimeType(file.extension, item.category.name)
                 Intent(Intent.ACTION_SEND).apply {
                     type = mime
                     putExtra(Intent.EXTRA_STREAM, uri)

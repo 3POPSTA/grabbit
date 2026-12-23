@@ -15,9 +15,11 @@
 
 </div>
 
-| Home | Downloads | Player | Player menu |
+| Grab | Downloads | Player | Player menu |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/home.png" width="190" alt="Home screen"> | <img src="docs/screenshots/downloads.png" width="190" alt="Downloads screen"> | <img src="docs/screenshots/player.png" width="190" alt="Full-screen player"> | <img src="docs/screenshots/menu.png" width="190" alt="Player menu"> |
+| <img src="docs/screenshots/home.png" width="190" alt="Grab screen"> | <img src="docs/screenshots/downloads.png" width="190" alt="Downloads screen"> | <img src="docs/screenshots/player.png" width="190" alt="Full-screen player"> | <img src="docs/screenshots/menu.png" width="190" alt="Player menu"> |
+
+<div align="center"><sub>Screenshots are from version 1.0.0, where the Grab tab was called Home.</sub></div>
 
 ## Features
 
@@ -33,13 +35,25 @@ A site can change at any time, so some links may stop working. Private posts and
 
 ## Install
 
-You need Android 8.0 or newer.
+You need Android 8.0 or newer. The current release is 1.0.0.
 
 1. On your phone, download [Grabbit.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit.apk) (about 216 MB).
 2. Open the file. If Android asks, allow your browser to install unknown apps.
 3. Tap **Install**.
 
-The file is large because it carries its own media tools (Python, yt-dlp and FFmpeg) for four processor types, so one APK works on every phone.
+The file is large because it carries its own media tools (Python, yt-dlp and FFmpeg) for four processor types.
+
+### Coming in 1.1.0
+
+The code in this repository is version 1.1.0, which is not released yet. It has a new engine written in Rust, and its APKs are much smaller:
+
+| APK | For | Size |
+|---|---|---|
+| `arm64-v8a` | Most phones from recent years | 38 MB |
+| `armeabi-v7a` | Older 32-bit phones | 36 MB |
+| `universal` | Either of the above | 71 MB |
+
+Devices with Intel (x86) processors are not covered by these APKs. See the [changelog](CHANGELOG.md) for everything that changed, or [build it yourself](#build-from-source).
 
 ## How it works
 
@@ -52,9 +66,9 @@ flowchart LR
     E --> F[Downloads list and player]
 ```
 
-1. **Read the link.** `MediaLinkAnalyzer` asks yt-dlp what the link offers. For ordinary pages, `WebPageMediaScraper` reads the page itself, and `RenderedPageImageFinder` loads pages that only add their images with JavaScript.
+1. **Read the link.** The Rust engine asks yt-dlp what the link offers. For ordinary pages it also reads the page itself, and `RenderedPageImageFinder` loads pages that only add their images with JavaScript.
 2. **Choose.** `QualityPickerBottomSheet` shows the results.
-3. **Download.** yt-dlp and FFmpeg handle streaming sites. Direct files go through `ParallelHttpDownloader`, which fetches files over 1 MB in four parts when the server allows it. A foreground service keeps downloads running when you leave the app.
+3. **Download.** The engine fetches files in several parts at once when the server allows it. FFmpeg joins picture and sound or converts to MP3, and yt-dlp handles live streams and other special cases. A foreground service keeps downloads running when you leave the app.
 4. **Save.** Files are stored in the app's private folder, and on Android 10+ `MediaStoreExporter` copies them to the shared media folders.
 5. **Play.** `ReelsPlayer` shows everything in one feed, using a single Media3 ExoPlayer.
 
@@ -63,33 +77,57 @@ yt-dlp checks for its own updates at most once a day, so fixes for changed sites
 ## Project structure
 
 ```
+rust/                      The engine
+├── src/
+│   ├── engine.rs          Downloads: start, pause, resume, save, list
+│   ├── analyzer.rs        Finds out what a link offers
+│   ├── download.rs        Fetches one file in several parts
+│   ├── extractor.rs       Unpacks, runs and updates yt-dlp and FFmpeg
+│   ├── scraper.rs         Reads media out of ordinary web pages
+│   └── android.rs         The bridge to the app
+├── pack/                  Makes the compressed Python, FFmpeg and yt-dlp archive
+└── tests/                 Tests, including downloads from a local server
 app/src/main/java/com/grabbit/downloader/
 ├── MainActivity.kt        The only screen host; receives shared links
-├── data/                  Link reading, downloading, saving, covers, settings
+├── core/                  The other end of the bridge
+├── data/                  Covers, gallery, sharing, notifications
 ├── service/               Foreground service for running downloads
 └── ui/
     ├── GrabbitViewModel.kt
-    ├── screens/           Home, Downloads and Settings
+    ├── screens/           Grab, Downloads and Settings
     ├── player/            Full-screen scrolling player
     ├── components/        Quality picker, menus, cards, navigation
     └── theme/             Colours, type and dynamic colour
-app/src/test/              Unit tests
+app/src/test/              Unit tests for the screens
 ```
 
-**Built with** Kotlin, Jetpack Compose, Material 3, Media3, OkHttp, kotlinx.serialization and [youtubedl-android](https://github.com/JunkFood02/youtubedl-android).
+The engine is written in Rust. The screens, player, notifications and gallery depend on Android's own libraries, so they are written in Kotlin. The two sides talk through `android.rs` and `core/`.
+
+**Built with** Rust, Kotlin, Jetpack Compose, Material 3 and Media3. The Python and FFmpeg programs come from [youtubedl-android](https://github.com/JunkFood02/youtubedl-android).
 
 [PRODUCT.md](PRODUCT.md) describes what the app is for, and [DESIGN.md](DESIGN.md) describes how it looks.
 
 ## Build from source
 
-You need JDK 17 or newer and the Android SDK (platform 36). The easiest way is to open the folder in Android Studio and press **Run**. From a terminal:
+You need JDK 17 or newer, the Android SDK (platform 36), NDK 28.2.13676358 and [Rust](https://rustup.rs) with the Android targets. On Windows, Rust also needs a C compiler for your computer, such as the Visual Studio build tools.
+
+Add the Android targets once:
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+```
+
+Then open the folder in Android Studio and press **Run**, or use a terminal:
 
 ```bash
 git clone https://github.com/3POPSTA/grabbit.git
 cd grabbit
-./gradlew :app:assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew :app:testDebugUnitTest    # run the tests
+./gradlew :app:assembleRelease                # app/build/outputs/apk/release
+./gradlew :app:testDebugUnitTest              # test the screens
+cargo test --manifest-path rust/Cargo.toml    # test the engine
 ```
+
+The first build downloads yt-dlp, checks it against a fixed checksum, and takes several minutes. It makes one APK for each processor type and a universal one. For an emulator on a computer, add `-Pgrabbit.abis=x86_64`.
 
 An APK you build yourself is signed with your own key. Android will not install it over the one from the Releases page, so uninstall that first. Uninstalling also removes the files kept inside Grabbit.
 
@@ -111,4 +149,4 @@ Only download media that you own or have permission to save, and follow the term
 
 ## Licence
 
-[GNU GPL v3.0](LICENSE), the same licence as youtubedl-android, which Grabbit is built on. The bundled fonts (Archivo, Public Sans and JetBrains Mono) are under the SIL Open Font License.
+[GNU GPL v3.0](LICENSE), the same licence as youtubedl-android, whose Python and FFmpeg programs Grabbit carries. The bundled fonts (Archivo, Public Sans and JetBrains Mono) are under the SIL Open Font License.

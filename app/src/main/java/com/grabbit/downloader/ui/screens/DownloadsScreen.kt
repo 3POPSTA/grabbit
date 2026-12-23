@@ -456,7 +456,7 @@ private fun TransferCard(
         }
 
         Text(
-            text = item.friendlyStatusText(),
+            text = item.statusText,
             style = type.monoSm,
             color = statusColor,
             maxLines = 2,

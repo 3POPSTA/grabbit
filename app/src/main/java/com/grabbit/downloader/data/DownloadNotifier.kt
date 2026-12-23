@@ -32,7 +32,7 @@ object DownloadNotifier {
         }
     }
 
-    fun notifySaved(context: Context, item: SavedMediaItem) {
+    fun notifySaved(context: Context, id: String, title: String, category: MediaCategory) {
         ensureChannel(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -47,15 +47,15 @@ object DownloadNotifier {
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
-            item.id.hashCode(),
+            id.hashCode(),
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val contentText = when (item.category) {
-            MediaCategory.MUSIC -> "\"${item.title}\" (song) is ready to play offline."
-            MediaCategory.VIDEO -> "\"${item.title}\" (video) is ready to play offline."
-            MediaCategory.IMAGE -> "\"${item.title}\" (image) is saved."
+        val contentText = when (category) {
+            MediaCategory.MUSIC -> "\"${title}\" (song) is ready to play offline."
+            MediaCategory.VIDEO -> "\"${title}\" (video) is ready to play offline."
+            MediaCategory.IMAGE -> "\"${title}\" (image) is saved."
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_grabbit)
@@ -67,7 +67,7 @@ object DownloadNotifier {
             .build()
 
         runCatching {
-            NotificationManagerCompat.from(context).notify(item.id.hashCode(), notification)
+            NotificationManagerCompat.from(context).notify(id.hashCode(), notification)
         }
     }
 }

@@ -97,7 +97,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.grabbit.downloader.R
-import com.grabbit.downloader.data.LinkMetadataHelper
+import com.grabbit.downloader.data.formatDuration
 import com.grabbit.downloader.data.MediaCategory
 import com.grabbit.downloader.data.SavedMediaItem
 import com.grabbit.downloader.ui.components.PlayerOptionsSheet
@@ -678,8 +678,8 @@ private fun ReelProgress(positionMs: () -> Long, durationMs: Long, onSeek: (Long
     ) {
         dragged?.let {
             Text(
-                text = "${LinkMetadataHelper.formatDuration((it * durationMs / 1000f).toInt())} / " +
-                    LinkMetadataHelper.formatDuration((durationMs / 1000L).toInt()),
+                text = "${formatDuration((it * durationMs / 1000f).toInt())} / " +
+                    formatDuration((durationMs / 1000L).toInt()),
                 style = GrabbitThemeTokens.typography.tabularBadge,
                 color = Color.White,
             )

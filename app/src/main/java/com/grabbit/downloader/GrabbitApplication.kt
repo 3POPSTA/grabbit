@@ -1,34 +1,28 @@
 package com.grabbit.downloader
 
 import android.app.Application
-import com.grabbit.downloader.data.ExtractorRuntime
+import android.content.ComponentCallbacks2
+import com.grabbit.downloader.core.Core
 import com.grabbit.downloader.data.GrabbitRepository
-import com.grabbit.downloader.data.MediaLinkAnalyzer
-import com.grabbit.downloader.data.TransferStatus
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.grabbit.downloader.data.MediaThumbnailHelper
+import kotlin.concurrent.thread
 
 class GrabbitApplication : Application() {
 
     lateinit var repository: GrabbitRepository
         private set
 
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
     override fun onCreate() {
         super.onCreate()
-        repository = GrabbitRepository(applicationContext)
-        appScope.launch {
-            delay(2_500L)
-            runCatching { ExtractorRuntime.ensureInitialized(applicationContext) }
-            delay(60_000L)
-            ExtractorRuntime.updateExtractorIfNeeded(applicationContext) {
-                repository.state.value.activeTransfers.none { it.status == TransferStatus.ACTIVE } &&
-                    !MediaLinkAnalyzer.isBusy()
-            }
+        repository = GrabbitRepository(this)
+        thread(name = "prepare") {
+            Thread.sleep(1_000L) // let the first screen draw
+            Core.prepare()
         }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) MediaThumbnailHelper.trimMemory()
     }
 }

@@ -6,21 +6,17 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.util.LruCache
+import com.grabbit.downloader.core.Core
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.util.concurrent.TimeUnit
 
 object MediaThumbnailHelper {
 
     private const val MAX_THUMB_DIM = 480
-    private const val MAX_THUMB_BYTES = 8 * 1024 * 1024
     private const val JPEG_QUALITY = 85
 
     private val memoryCache = object : LruCache<String, Bitmap>(12 * 1024) {
@@ -30,13 +26,11 @@ object MediaThumbnailHelper {
 
     private val loadSemaphore = Semaphore(3)
 
-    private val defaultClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .build()
-    }
+    /** Gives memory back when the app is out of sight or the phone runs short. */
+    fun trimMemory() = memoryCache.evictAll()
+
+    private fun isImage(file: File): Boolean =
+        Core.mimeType(file.extension, MediaCategory.VIDEO.name).startsWith("image/")
 
     fun thumbsDir(context: Context): File =
         File(File(context.filesDir, "vault"), ".thumbs").apply { mkdirs() }
@@ -70,7 +64,6 @@ object MediaThumbnailHelper {
         id: String,
         primaryUrl: String,
         fallbackUrl: String = "",
-        client: OkHttpClient = defaultClient,
     ): File? {
         if (id.isBlank()) return null
         val candidates = listOf(primaryUrl, fallbackUrl)
@@ -79,7 +72,7 @@ object MediaThumbnailHelper {
             .distinct()
 
         for (url in candidates) {
-            val bytes = fetchImageBytes(url, client) ?: continue
+            val bytes = Core.fetchImage(url) ?: continue
             val decoded = decodeSampledBitmap(bytes, MAX_THUMB_DIM) ?: continue
             val target = thumbFileFor(context, id)
             val saved = saveBitmapToFile(decoded, target)
@@ -93,7 +86,7 @@ object MediaThumbnailHelper {
 
     fun extractThumbnailFromMediaFile(file: File, maxDim: Int = MAX_THUMB_DIM): Bitmap? {
         if (!file.exists() || file.length() == 0L) return null
-        if (LinkMetadataHelper.isImageExtension(file.extension)) {
+        if (isImage(file)) {
             decodeFileBitmap(file, maxDim)?.let { return it }
         }
         val retriever = MediaMetadataRetriever()
@@ -148,7 +141,6 @@ object MediaThumbnailHelper {
         mediaFile: File,
         thumbnailUrl: String = "",
         sourceUrl: String = "",
-        client: OkHttpClient = defaultClient,
     ): File? {
         if (id.isBlank()) return null
         val target = thumbFileFor(context, id)
@@ -159,7 +151,7 @@ object MediaThumbnailHelper {
             return target
         }
 
-        if (LinkMetadataHelper.isImageExtension(mediaFile.extension)) {
+        if (isImage(mediaFile)) {
             val fromImage = decodeFileBitmap(mediaFile, MAX_THUMB_DIM)
             if (fromImage != null) {
                 val saved = saveBitmapToFile(fromImage, target)
@@ -175,8 +167,7 @@ object MediaThumbnailHelper {
                 context = context,
                 id = id,
                 primaryUrl = thumbnailUrl,
-                fallbackUrl = LinkMetadataHelper.deriveFallbackThumbnailUrl(sourceUrl),
-                client = client,
+                fallbackUrl = Core.fallbackThumbnail(sourceUrl),
             )
             if (remote != null) return remote
         }
@@ -190,14 +181,13 @@ object MediaThumbnailHelper {
             }
         }
 
-        val immediate = LinkMetadataHelper.deriveImmediateThumbnailUrl(sourceUrl)
+        val immediate = Core.quickThumbnail(sourceUrl)
         if (immediate.isNotBlank()) {
             return downloadAndCacheThumbnail(
                 context = context,
                 id = id,
                 primaryUrl = immediate,
-                fallbackUrl = LinkMetadataHelper.deriveFallbackThumbnailUrl(sourceUrl),
-                client = client,
+                fallbackUrl = Core.fallbackThumbnail(sourceUrl),
             )
         }
         return null
@@ -242,11 +232,11 @@ object MediaThumbnailHelper {
                 }
             }
 
-            val primary = thumbnailUrl.ifBlank { LinkMetadataHelper.deriveImmediateThumbnailUrl(sourceUrl) }
+            val primary = thumbnailUrl.ifBlank { Core.quickThumbnail(sourceUrl) }
             val fallback = if (primary.contains("/mqdefault.jpg")) {
                 primary.replace("/mqdefault.jpg", "/hqdefault.jpg")
             } else {
-                LinkMetadataHelper.deriveFallbackThumbnailUrl(sourceUrl)
+                Core.fallbackThumbnail(sourceUrl)
             }
             if (primary.isNotBlank() && id.isNotBlank()) {
                 val downloaded = downloadAndCacheThumbnail(
@@ -268,31 +258,6 @@ object MediaThumbnailHelper {
         val cleaned = id.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
         return cleaned.ifBlank { "thumb" }
     }
-
-    private fun fetchImageBytes(url: String, client: OkHttpClient): ByteArray? = runCatching {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", LinkMetadataHelper.BROWSER_USER_AGENT)
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return@use null
-            val body = response.body ?: return@use null
-            val contentLength = body.contentLength()
-            if (contentLength > MAX_THUMB_BYTES) return@use null
-            val stream = body.byteStream()
-            val out = ByteArrayOutputStream()
-            val buffer = ByteArray(8 * 1024)
-            var total = 0
-            while (true) {
-                val read = stream.read(buffer)
-                if (read == -1) break
-                total += read
-                if (total > MAX_THUMB_BYTES) return@use null
-                out.write(buffer, 0, read)
-            }
-            out.toByteArray().takeIf { it.isNotEmpty() }
-        }
-    }.getOrNull()
 
     private fun decodeSampledBitmap(bytes: ByteArray, maxDim: Int): Bitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

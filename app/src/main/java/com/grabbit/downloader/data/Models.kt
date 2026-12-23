@@ -1,10 +1,10 @@
 package com.grabbit.downloader.data
 
 import kotlinx.serialization.Serializable
+import java.util.Locale
 
-@Serializable
 enum class MainTab(val label: String) {
-    HOME("Home"),
+    HOME("Grab"),
     DOWNLOADS("Downloads"),
     SETTINGS("Settings"),
 }
@@ -29,12 +29,7 @@ enum class TransferStatus {
     FAILED,
 }
 
-@Serializable
-enum class AudioOutputFormat(val ext: String) {
-    M4A_ORIGINAL("m4a"),
-    MP3_HIGH("mp3"),
-    MP3_COMPACT("mp3"),
-}
+// These mirror `rust/src/models.rs`, which fills them in.
 
 @Serializable
 data class TransferItem(
@@ -42,55 +37,16 @@ data class TransferItem(
     val title: String,
     val sourceUrl: String,
     val category: MediaCategory,
-    val videoQuality: VideoQuality = VideoQuality.CLEAR_HD,
     val progressPercent: Int = 0,
-    val downloadedBytes: Long = 0L,
-    val totalBytes: Long = 0L,
-    val etaSeconds: Long = -1L,
     val status: TransferStatus = TransferStatus.ACTIVE,
     val statusPhase: String? = null,
-    val waitingForWifi: Boolean = false,
+    val statusText: String = "",
     val localFilePath: String = "",
     val thumbnailUrl: String = "",
     val thumbnailPath: String = "",
-    val qualityLabel: String = "",
-    val speedBytesPerSec: Long = 0L,
-    val audioFormat: AudioOutputFormat = AudioOutputFormat.MP3_HIGH,
-    val maxShortSide: Int? = null,
-    val formatId: String? = null,
-    val hasAudioTrack: Boolean = true,
-    val directMediaUrl: String = "",
-    val extractionUrl: String = "",
-    val refererUrl: String = "",
-    val infoJsonPath: String = "",
-    val errorMessage: String? = null,
-    val createdAtMs: Long = 0L,
-    val directAsIs: Boolean = false,
-) {
-    fun friendlyStatusText(): String {
-        val prefix = if (qualityLabel.isNotBlank()) "$qualityLabel • " else ""
-        val speedSuffix = if (speedBytesPerSec > 0L && status == TransferStatus.ACTIVE && statusPhase != "Finishing up") {
-            " • ${LinkMetadataHelper.formatBytes(speedBytesPerSec)}/s"
-        } else {
-            ""
-        }
-        return when (status) {
-            TransferStatus.PAUSED -> if (waitingForWifi) "Waiting for Wi-Fi" else "${prefix}Paused ($progressPercent%)"
-            TransferStatus.FAILED -> errorMessage ?: "Could not save — tap Resume to retry"
-            TransferStatus.ACTIVE -> when {
-                !statusPhase.isNullOrBlank() && progressPercent == 0 -> "$prefix$statusPhase"
-                statusPhase == "Finishing up" -> "${prefix}Almost ready ($progressPercent%)"
-                progressPercent == 0 && totalBytes <= 0L && downloadedBytes > 0L ->
-                    "${prefix}Grabbing • ${LinkMetadataHelper.formatBytes(downloadedBytes)}$speedSuffix"
-                progressPercent < 15 -> "${prefix}Starting ($progressPercent%)$speedSuffix"
-                progressPercent in 45..60 -> "${prefix}Halfway done ($progressPercent%)$speedSuffix"
-                progressPercent >= 85 -> "${prefix}Almost ready ($progressPercent%)$speedSuffix"
-                else -> "${prefix}Grabbing ($progressPercent%)$speedSuffix"
-            }
-        }
-    }
-}
+)
 
+@Serializable
 data class QualityOption(
     val id: String,
     val label: String,
@@ -101,13 +57,12 @@ data class QualityOption(
     val formatId: String? = null,
     val hasAudioTrack: Boolean = true,
     val estimatedSizeBytes: Long = 0L,
-    val audioFormat: AudioOutputFormat = AudioOutputFormat.MP3_HIGH,
+    val audioFormat: String = "MP3_HIGH",
     val directDownloadUrl: String = "",
-) {
-    val sizeBadgeText: String
-        get() = if (estimatedSizeBytes > 0L) LinkMetadataHelper.formatBytes(estimatedSizeBytes) else ""
-}
+    val sizeBadgeText: String = "",
+)
 
+@Serializable
 data class LinkAnalysisUiModel(
     val url: String,
     val resolvedUrl: String = url,
@@ -126,6 +81,10 @@ data class LinkAnalysisUiModel(
     val audioOptions: List<QualityOption> = emptyList(),
     val imageOptions: List<QualityOption> = emptyList(),
     val errorMessage: String? = null,
+    val defaultCategory: MediaCategory? = null,
+    val defaultVideoOption: String = "",
+    val defaultAudioOption: String = "",
+    val defaultImageOption: String = "",
 ) {
     fun optionsFor(category: MediaCategory): List<QualityOption> = when (category) {
         MediaCategory.VIDEO -> videoOptions
@@ -133,9 +92,14 @@ data class LinkAnalysisUiModel(
         MediaCategory.IMAGE -> imageOptions
     }
 
+    fun defaultOptionFor(category: MediaCategory): String = when (category) {
+        MediaCategory.VIDEO -> defaultVideoOption
+        MediaCategory.MUSIC -> defaultAudioOption
+        MediaCategory.IMAGE -> defaultImageOption
+    }
+
     val availableCategories: List<MediaCategory>
-        get() = listOf(MediaCategory.VIDEO, MediaCategory.MUSIC, MediaCategory.IMAGE)
-            .filter { optionsFor(it).isNotEmpty() }
+        get() = MediaCategory.entries.filter { optionsFor(it).isNotEmpty() }
 }
 
 @Serializable
@@ -186,4 +150,9 @@ enum class VaultFilter {
     VIDEOS,
     MUSIC,
     IMAGES,
+}
+
+fun formatDuration(seconds: Int): String {
+    val safe = seconds.coerceAtLeast(0)
+    return String.format(Locale.US, "%d:%02d", safe / 60, safe % 60)
 }

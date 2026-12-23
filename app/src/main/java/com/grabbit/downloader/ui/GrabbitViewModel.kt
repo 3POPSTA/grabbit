@@ -4,16 +4,14 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.grabbit.downloader.GrabbitApplication
+import com.grabbit.downloader.core.Core
 import com.grabbit.downloader.data.AppSettings
 import com.grabbit.downloader.data.LinkAnalysisUiModel
-import com.grabbit.downloader.data.LinkMetadataHelper
 import com.grabbit.downloader.data.MainTab
 import com.grabbit.downloader.data.MediaCategory
-import com.grabbit.downloader.data.MediaLinkAnalyzer
 import com.grabbit.downloader.data.PersistedAppState
 import com.grabbit.downloader.data.SavedMediaItem
 import com.grabbit.downloader.data.StorageHelper
-import com.grabbit.downloader.data.TransferStatus
 import com.grabbit.downloader.data.VaultFilter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -114,6 +112,8 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(selectedTab = tab) }
     }
 
+    private fun findLink(text: String?): String? = text?.let(Core::findLink)
+
     fun refreshStorageLabel() {
         _uiState.update { it.copy(freeStorageLabel = StorageHelper.getAvailableStorageLabel()) }
     }
@@ -124,8 +124,8 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
                 urlInput = value,
             )
         }
-        val extracted = LinkMetadataHelper.extractUrl(value)
-        if (extracted != null && LinkMetadataHelper.isValidHttpUrl(extracted)) {
+        val extracted = Core.findLink(value)
+        if (extracted != null && Core.isLink(extracted)) {
             schedulePreInspect(extracted, debounceMs = 400L)
         } else {
             preInspectJob?.cancel()
@@ -137,7 +137,7 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun pasteFromClipboard(clipboardText: String?) {
-        val extracted = LinkMetadataHelper.extractUrl(clipboardText)
+        val extracted = findLink(clipboardText)
         if (extracted != null) {
             openQualitySheet(extracted)
         } else {
@@ -148,17 +148,17 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
     fun maybeAutoPasteFromClipboard(clipboardText: String?) {
         if (!_uiState.value.appState.settings.autoPasteLinks) return
         if (_uiState.value.urlInput.isNotBlank()) return
-        val extracted = LinkMetadataHelper.extractUrl(clipboardText) ?: return
-        if (LinkMetadataHelper.normalizeLink(extracted) == lastHandledUrl) return
-        lastHandledUrl = LinkMetadataHelper.normalizeLink(extracted)
+        val extracted = findLink(clipboardText) ?: return
+        if (Core.normalizeLink(extracted) == lastHandledUrl) return
+        lastHandledUrl = Core.normalizeLink(extracted)
         _uiState.update { it.copy(urlInput = extracted) }
         schedulePreInspect(extracted, debounceMs = 900L)
     }
 
     /** A link shared from another app goes straight to the quality picker. */
     fun handleSharedText(sharedText: String?) {
-        val link = LinkMetadataHelper.extractUrl(sharedText)
-            ?: sharedText?.trim()?.takeIf { LinkMetadataHelper.isValidHttpUrl(it) }
+        val link = findLink(sharedText)
+            ?: sharedText?.trim()?.takeIf { Core.isLink(it) }
         if (link == null) {
             _uiState.update { it.copy(toastMessage = "No link found") }
             return
@@ -168,10 +168,10 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onSaveNowClicked(clipboardText: String?) {
-        val link = _uiState.value.urlInput.ifBlank { LinkMetadataHelper.extractUrl(clipboardText).orEmpty() }
+        val link = _uiState.value.urlInput.ifBlank { findLink(clipboardText).orEmpty() }
         when {
             link.isBlank() -> _uiState.update { it.copy(toastMessage = "Paste a link first") }
-            !LinkMetadataHelper.isValidHttpUrl(link) -> _uiState.update { it.copy(toastMessage = "That link is not valid") }
+            !Core.isLink(link) -> _uiState.update { it.copy(toastMessage = "That link is not valid") }
             else -> openQualitySheet(link)
         }
     }
@@ -182,30 +182,26 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
 
     /** Opens the picker in its loading state. Choices appear only once the real ones are known. */
     private fun openQualitySheet(rawUrl: String) {
-        val url = LinkMetadataHelper.normalizeLink(rawUrl)
+        val url = Core.normalizeLink(rawUrl)
         lastHandledUrl = url
         preInspectJob?.cancel()
         activeSheetInspectJob?.cancel()
         _uiState.update {
             it.copy(
                 urlInput = url,
-                qualitySheetModel = repository.buildInstantAnalysis(url),
+                qualitySheetModel = repository.preview(url),
                 selectedQualityOptionId = null,
             )
         }
         activeSheetInspectJob = viewModelScope.launch {
             val resolved = repository.analyzeLink(url)
-            val category = MediaLinkAnalyzer.defaultCategory(resolved)
+            val category = resolved.defaultCategory ?: MediaCategory.VIDEO
             _uiState.update { state ->
                 if (state.qualitySheetModel?.url != url) return@update state
                 state.copy(
                     qualitySheetModel = resolved,
                     qualitySheetCategory = category,
-                    selectedQualityOptionId = MediaLinkAnalyzer.defaultOptionId(
-                        model = resolved,
-                        category = category,
-                        settingQuality = state.appState.settings.videoQuality,
-                    ),
+                    selectedQualityOptionId = resolved.defaultOptionFor(category),
                 )
             }
         }
@@ -214,14 +210,9 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
     fun selectQualitySheetCategory(category: MediaCategory) {
         _uiState.update { state ->
             val model = state.qualitySheetModel ?: return@update state
-            val optionId = MediaLinkAnalyzer.defaultOptionId(
-                model = model,
-                category = category,
-                settingQuality = state.appState.settings.videoQuality,
-            )
             state.copy(
                 qualitySheetCategory = category,
-                selectedQualityOptionId = optionId,
+                selectedQualityOptionId = model.defaultOptionFor(category),
             )
         }
     }
@@ -250,24 +241,21 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
         activeSheetInspectJob?.cancel()
         activeSheetInspectJob = null
 
-        val startedImmediately = repository.startDownload(
-            rawUrl = model.url,
-            preferredTitle = model.title,
-            categoryOverride = category,
-            qualityOption = chosen,
-            analysis = model,
-        )
         _uiState.update {
             it.copy(
                 urlInput = "",
                 qualitySheetModel = null,
                 selectedQualityOptionId = null,
-                toastMessage = if (startedImmediately) {
-                    null
-                } else {
-                    "Waiting for Wi-Fi — turn off in Settings to use mobile data"
-                },
             )
+        }
+        viewModelScope.launch {
+            if (!repository.startDownload(model, category, chosen.id)) showWaitingForWifi()
+        }
+    }
+
+    private fun showWaitingForWifi() {
+        _uiState.update {
+            it.copy(toastMessage = "Waiting for Wi-Fi — turn off in Settings to use mobile data")
         }
     }
 
@@ -280,14 +268,8 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleTransferPauseResume(transferId: String) {
-        val before = _uiState.value.appState.activeTransfers.firstOrNull { it.id == transferId }
-        repository.togglePauseResume(transferId)
-        if (before != null && before.status != TransferStatus.ACTIVE &&
-            _uiState.value.appState.settings.wifiOnly && !repository.isUnmeteredNetworkAvailable()
-        ) {
-            _uiState.update {
-                it.copy(toastMessage = "Waiting for Wi-Fi — turn off in Settings to use mobile data")
-            }
+        viewModelScope.launch {
+            if (!repository.togglePauseResume(transferId)) showWaitingForWifi()
         }
     }
 

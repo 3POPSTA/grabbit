@@ -67,7 +67,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
-import com.grabbit.downloader.data.LinkMetadataHelper
+import com.grabbit.downloader.data.formatDuration
 import com.grabbit.downloader.data.MediaCategory
 import com.grabbit.downloader.data.SavedMediaItem
 import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
@@ -147,7 +147,7 @@ fun SheetSystemBars() {
 }
 
 private fun SavedMediaItem.durationLabel(): String =
-    if (durationSeconds > 0) LinkMetadataHelper.formatDuration(durationSeconds) else ""
+    if (durationSeconds > 0) formatDuration(durationSeconds) else ""
 
 private fun SavedMediaItem.summary(): String = buildList {
     if (platform.isNotBlank() && platform != "Web") add(platform)
@@ -697,7 +697,7 @@ fun MediaDetailsDialog(
                 DetailRow("Size", item.sizeLabel)
                 DetailRow("Format", item.formatLabel)
                 if (item.durationSeconds > 0) {
-                    DetailRow("Length", LinkMetadataHelper.formatDuration(item.durationSeconds))
+                    DetailRow("Length", formatDuration(item.durationSeconds))
                 }
                 DetailRow("Saved", item.dateLabel)
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

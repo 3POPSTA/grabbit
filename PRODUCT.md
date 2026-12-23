@@ -26,11 +26,11 @@ A single calm, jargon-free Android app combining on-device multi-platform link e
 
 ## Capabilities and Constraints
 
-- **Must preserve all 3 top-level destinations:** `Home` (paste/share link input, active transfers with live speed & pause/resume/cancel, recently saved preview), `Downloads` (search, `All`/`Videos`/`Music` filters, saved media library with thumbnails, options sheet, rename/details/share/delete), and `Settings` (Wi-Fi only, auto-paste links, keep music playing, default video quality, notify when saved, dark mode).
+- **Must preserve all 3 top-level destinations:** `Grab` (paste/share link input, active transfers with live speed & pause/resume/cancel, recently saved preview), `Downloads` (search, `All`/`Videos`/`Music` filters, saved media library with thumbnails, options sheet, rename/details/share/delete), and `Settings` (Wi-Fi only, auto-paste links, keep music playing, default video quality, notify when saved, dark mode).
 - **Must support Dynamic Color (Material You)** as a user-selectable option alongside Grabbit's custom theme on Android 12+.
 - **Adaptive layouts** for both compact phones (`< 600dp`) and wider tablets/foldables (`>= 600dp`).
 - **Must preserve core flows:** `QualityPickerBottomSheet` on `Grab it` (360p/380p, 480p, 720p, 1080p, 1440p, 4K, Original, M4A Original, MP3 High/Compact), real cached thumbnails (video frame, embedded artwork, or platform thumbnail), live speed/progress telemetry, and the full-screen `ReelsPlayer` feed with `ExoPlayer`, `MediaSession`, swipe between files, tap to pause, hold for 2×, double-tap `-5s`/`+5s`, and a 3-dots menu (share, details, speed, auto scroll, delete).
-- **No regressions:** Do not break extraction, scraping, parallel HTTP downloading, persistence serialization, or the 13 existing unit tests in `GrabbitLogicTest.kt`.
+- **No regressions:** Do not break extraction, scraping, parallel HTTP downloading, persistence serialization, or the tests in `rust/tests` and `app/src/test`.
 
 ## Brand Commitments
 
@@ -41,8 +41,8 @@ A single calm, jargon-free Android app combining on-device multi-platform link e
 ## Evidence on Hand
 
 - Existing Jetpack Compose + Material 3 Android codebase under `app/src/main/java/com/grabbit/downloader/`.
-- Real native download engine (`youtubedl-android:0.18.1`, `FFmpeg`, `QuickJS`, `ParallelHttpDownloader`, `WebPageMediaScraper`, `MediaLinkAnalyzer`, `MediaThumbnailHelper`).
-- Passing JVM unit test suite (`GrabbitLogicTest.kt`, 13/13 tests).
+- Real native download engine in Rust (`rust/`), which runs `yt-dlp`, `FFmpeg` and `QuickJS`.
+- Passing engine tests (`rust/tests`) and screen tests (`app/src/test`).
 - No marketing testimonials, user analytics, or commercial pricing claims exist—do not fabricate any.
 
 ## Product Principles

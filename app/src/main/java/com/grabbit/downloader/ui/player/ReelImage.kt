@@ -25,8 +25,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-private const val MAX_IMAGE_SIDE = 2560
-
 private sealed interface ImageLoad {
     data object Loading : ImageLoad
     data object Failed : ImageLoad
@@ -57,17 +55,20 @@ internal fun ReelImage(item: SavedMediaItem, pinchedFill: Boolean?) {
     }
 }
 
+/** Decodes no more pixels than the screen can show, which keeps large photos out of memory. */
 private fun loadDrawable(context: Context, file: File): Drawable? = runCatching {
+    val screen = context.resources.displayMetrics
+    val maxSide = maxOf(screen.widthPixels, screen.heightPixels)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { decoder, info, _ ->
             val longestSide = maxOf(info.size.width, info.size.height)
-            if (longestSide > MAX_IMAGE_SIDE) {
-                decoder.setTargetSampleSize((longestSide + MAX_IMAGE_SIDE - 1) / MAX_IMAGE_SIDE)
+            if (longestSide > maxSide) {
+                decoder.setTargetSampleSize((longestSide + maxSide - 1) / maxSide)
             }
         }
         (drawable as? AnimatedImageDrawable)?.start()
         drawable
     } else {
-        MediaThumbnailHelper.decodeFileBitmap(file, MAX_IMAGE_SIDE)?.let { BitmapDrawable(context.resources, it) }
+        MediaThumbnailHelper.decodeFileBitmap(file, maxSide)?.let { BitmapDrawable(context.resources, it) }
     }
 }.getOrNull()

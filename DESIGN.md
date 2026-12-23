@@ -58,12 +58,12 @@ The user's own pictures are the loudest thing on screen. Everything around them 
 
 ## Brand
 
-Grabbit is grab + rabbit. The logo is a rabbit whose nose is a download arrow, one color with the eyes and arrow cut out. It appears on the launcher, notifications, Home title and tablet rail. "Grab" is the word for starting and following a download; errors and settings stay in plain words.
+Grabbit is grab + rabbit. The logo is a rabbit whose nose is a download arrow, one color with the eyes and arrow cut out. It appears on the launcher, notifications, Grab screen title and tablet rail. "Grab" is the word for starting and following a download; errors and settings stay in plain words.
 
 ## Colors
 
 - **Play Red** (`#D6153F` light / `#FF5C78` dark): the primary action, active progress, the selected tab and video.
-- **Midnight** (`#0F0F23` light / `#1A1A26` dark): the Save panel on Home. Selected filters use the strongest neutral: midnight in light, near-white in dark.
+- **Midnight** (`#0F0F23` light / `#1A1A26` dark): the Save panel on the Grab screen. Selected filters use the strongest neutral: midnight in light, near-white in dark.
 - **Media types:** video is red, music is violet (`#5B3FD6` light / `#B7A6FF` dark), images are blue (`#0B5FB3` light / `#86BDF8` dark). Always paired with an icon or format name, never color alone.
 - **Paused Amber** (`#8A4B00` light / `#F6B65C` dark): paused and waiting for Wi-Fi.
 - **Danger** (`#B3261E` light / `#FFB4AB` dark): failures and Delete.
@@ -93,7 +93,7 @@ No shadows, card borders or divider lines. Surfaces separate by tone and spacing
 - **Recent grabs:** only when something is saved. A sideways row of 248dp cards with 16:9 pictures; the next card peeks in.
 - **Downloads row:** its own card, 128×72dp picture, title, format badge and size, then source and date.
 - **Quality picker:** opens on tap, shows progress until the real qualities are known, then two columns of tiles. Pictures get one column with previews.
-- **Navigation:** three tabs, wash pill on the selected one. The active count appears on Home only.
+- **Navigation:** three tabs, wash pill on the selected one. The active count appears on Grab only.
 - **Player:** a full-screen vertical feed of the list it was opened from; files shaped like the screen (about 9:16) fill it, anything else is shown whole on black (a centred 9:16 column on wide screens). Back, name, source and the 3 dots sit at the top; only the progress line is at the bottom. Swipe for the next file, tap to pause, hold for 2×, double-tap a side to skip 5 seconds, pinch out to fill or in to see the whole picture. Everything else is in the 3-dots sheet: Share, Details, Speed, Auto scroll, Delete.
 
 ## Do

@@ -45,7 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.grabbit.downloader.data.LinkAnalysisUiModel
-import com.grabbit.downloader.data.LinkMetadataHelper
+import com.grabbit.downloader.data.formatDuration
 import com.grabbit.downloader.data.MediaCategory
 import com.grabbit.downloader.data.QualityOption
 import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
@@ -103,7 +103,7 @@ fun QualityPickerBottomSheet(
                     cornerRadius = 16.dp,
                     iconSize = 28.dp,
                     fallbackIconTint = selectedCategory.tint,
-                    durationText = if (model.durationSeconds > 0) LinkMetadataHelper.formatDuration(model.durationSeconds) else "",
+                    durationText = if (model.durationSeconds > 0) formatDuration(model.durationSeconds) else "",
                     showCategoryBadge = false,
                 )
 

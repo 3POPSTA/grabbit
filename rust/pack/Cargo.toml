@@ -1,0 +1,20 @@
+[package]
+name = "grabbit_pack"
+version = "1.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[features]
+# Only the build computer needs the packing side
+tool = ["dep:zip"]
+
+[[bin]]
+name = "grabbit-pack"
+path = "src/main.rs"
+required-features = ["tool"]
+
+[dependencies]
+liblzma = { version = "0.4", features = ["static"] }
+tar = { version = "0.4", default-features = false }
+zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
