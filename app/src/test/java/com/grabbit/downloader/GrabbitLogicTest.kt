@@ -46,7 +46,7 @@ class GrabbitLogicTest {
 
     @Test
     fun mainTabs_haveExpectedLabelsAndDefault() {
-        assertEquals(listOf("Grab", "Downloads", "Settings"), MainTab.entries.map { it.label })
+        assertEquals(listOf("Grab", "Status", "Downloads", "Settings"), MainTab.entries.map { it.label })
         assertEquals(MainTab.HOME, GrabbitUiState().selectedTab)
     }
 

@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.2.0 (2026-12-24)
+
+### Added
+
+- A Status tab that shows the WhatsApp statuses you have watched, two in a row, with All, Videos and Images filters. Tap one to play it without saving it, and use Download to keep it. You choose the WhatsApp folder once; no storage permission is needed.
+- About Grabbit, in Settings: the version, what is new, how to report a problem, privacy, responsible use and the open-source software inside the app.
+- An APK for 64-bit Intel and AMD devices. The universal APK covers them too.
+
+### Changed
+
+- The APK is 24 MB on most phones, down from 38 MB. The universal APK is 67 MB and now covers three processor types. Parts of the media tools that Grabbit never uses are left out.
+- Recent grabs are rows like those in Downloads instead of a sideways row of cards.
+- The player shows every video and image whole, with black bars where needed. Pinch out to fill the screen.
+- The player keeps at most 10 seconds of a video in memory instead of 50.
+
+### Fixed
+
+- A song paused while it was being converted to MP3 could be saved unconverted.
+- A lost connection near the end of a download now says so instead of "Could not save".
+
 ## 1.1.0 (2026-12-23)
 
 ### Added

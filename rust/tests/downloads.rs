@@ -3,6 +3,7 @@
 use grabbit_core::engine::{Engine, Host, MediaInfo};
 use grabbit_core::extractor::Extractor;
 use grabbit_core::models::Category;
+use grabbit_core::statuses::Entry;
 use serde_json::Value;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -130,6 +131,9 @@ struct Phone {
     unmetered: AtomicBool,
     state: Mutex<Value>,
     announced: Mutex<Vec<String>>,
+    /// Stands in for shared storage.
+    shared: Mutex<PathBuf>,
+    listed: Mutex<Vec<String>>,
 }
 
 struct FakeHost(Arc<Phone>);
@@ -170,6 +174,21 @@ impl Host for FakeHost {
     fn remove_from_gallery(&self, _: &str) {}
     fn announce_saved(&self, _: &str, title: &str, _: Category) {
         self.0.announced.lock().unwrap().push(title.into());
+    }
+    fn list_folder(&self, tree: &str, folder: &str) -> Option<Vec<Entry>> {
+        let id = if folder.is_empty() { tree } else { folder };
+        self.0.listed.lock().unwrap().push(id.into());
+        let entries = fs::read_dir(self.0.shared.lock().unwrap().join(id)).ok()?.flatten().map(|entry| {
+            let (meta, name) = (entry.metadata().unwrap(), entry.file_name().into_string().unwrap());
+            let path = format!("{id}/{name}");
+            // The files in these tests are named after their age
+            let modified_ms = name.split('.').next().unwrap().chars().filter(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0);
+            Entry { id: path.clone(), uri: path, name, is_folder: meta.is_dir(), size: meta.len() as i64, modified_ms }
+        });
+        Some(entries.collect())
+    }
+    fn open_document(&self, uri: &str) -> Option<fs::File> {
+        fs::File::open(self.0.shared.lock().unwrap().join(uri)).ok()
     }
 }
 
@@ -391,4 +410,68 @@ fn equal_titles_get_their_own_files_and_can_be_renamed_and_deleted() {
     app.engine.delete(id);
     assert!(!path.exists());
     assert_eq!(app.state()["savedItems"].as_array().unwrap().len(), 3);
+}
+
+fn shared_storage(app: &App, files: &[(&str, &[u8])]) {
+    let shared = app.dir.join("shared");
+    for (path, bytes) in files {
+        fs::create_dir_all(shared.join(path).parent().unwrap()).unwrap();
+        fs::write(shared.join(path), bytes).unwrap();
+    }
+    *app.phone.shared.lock().unwrap() = shared;
+}
+
+#[test]
+fn statuses_are_found_wherever_whatsapp_keeps_them() {
+    let app = App::new("statuses-list");
+    shared_storage(
+        &app,
+        &[
+            ("Android/media/com.whatsapp/WhatsApp/Media/.Statuses/s1.jpg", b"one"),
+            ("Android/media/com.whatsapp/WhatsApp/Media/.Statuses/s3.mp4", b"three"),
+            ("Android/media/com.whatsapp/WhatsApp/Media/.Statuses/s9.jpg", b""),
+            ("Android/media/com.whatsapp/WhatsApp/Media/.Statuses/.nomedia", b"x"),
+            ("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/private8.jpg", b"private"),
+            ("Android/media/com.whatsapp/WhatsApp/accounts/1001/Media/.Statuses/s4.jpg", b"four"),
+            ("Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses/s2.jpg", b"two"),
+            ("Android/media/org.other/Media/.Statuses/s7.jpg", b"other"),
+            ("Pictures/s5.jpg", b"five"),
+        ],
+    );
+    let names = |trees: &[&str]| app.engine.statuses(trees).map(|all| all.into_iter().map(|s| s.name).collect::<Vec<_>>());
+    let list = |names: &[&str]| Some(names.iter().map(|n| n.to_string()).collect::<Vec<_>>());
+    let whatsapp = "Android/media/com.whatsapp";
+    assert_eq!(names(&[whatsapp]), list(&["s4.jpg", "s3.mp4", "s1.jpg"]));
+    assert_eq!(names(&["Android/media"]), list(&["s4.jpg", "s3.mp4", "s2.jpg", "s1.jpg"]));
+    assert_eq!(names(&["Android/media/com.whatsapp/WhatsApp/Media/.Statuses", whatsapp]), list(&["s4.jpg", "s3.mp4", "s1.jpg"]));
+    assert_eq!(names(&["Pictures"]), None);
+    assert_eq!(names(&["gone"]), None);
+    let listed = app.phone.listed.lock().unwrap();
+    assert!(!listed.iter().any(|f| f.contains("Images") || f.contains("org.other")), "opened {listed:?}");
+}
+
+#[test]
+fn a_status_is_saved_once_and_the_original_stays() {
+    let app = App::new("statuses-save");
+    let folder = "WhatsApp/Media/.Statuses";
+    let big: Vec<u8> = (0..300_000).map(byte).collect();
+    shared_storage(&app, &[("WhatsApp/Media/.Statuses/s1.mp4", &big), ("WhatsApp/Media/.Statuses/s2.mp4", b"other")]);
+    assert!(app.engine.save_status(&format!("{folder}/s1.mp4"), "s1.mp4"));
+    assert!(app.engine.save_status(&format!("{folder}/s1.mp4"), "s1.mp4"));
+    assert!(app.engine.save_status(&format!("{folder}/s2.mp4"), "s2.mp4"));
+    assert!(!app.engine.save_status(&format!("{folder}/expired.mp4"), "expired.mp4"));
+    assert!(!app.engine.save_status(&format!("{folder}/s1.mp4"), "notes.txt"));
+
+    let state = app.phone.state.lock().unwrap().clone();
+    let saved = state["savedItems"].as_array().unwrap();
+    assert_eq!(saved.len(), 2);
+    let first = &saved[1];
+    assert_eq!((&first["sourceUrl"], &first["platform"], &first["category"]), (&"whatsapp:s1.mp4".into(), &"WhatsApp".into(), &"VIDEO".into()));
+    assert_eq!(fs::read(first["localFilePath"].as_str().unwrap()).unwrap(), big);
+    assert_ne!(first["localFilePath"], saved[0]["localFilePath"]);
+    assert_eq!(fs::read(app.dir.join("shared").join(folder).join("s1.mp4")).unwrap(), big);
+
+    app.engine.delete(first["id"].as_str().unwrap());
+    assert!(app.engine.save_status(&format!("{folder}/s1.mp4"), "s1.mp4"), "a deleted status can be saved again");
+    assert_eq!(app.phone.state.lock().unwrap()["savedItems"].as_array().unwrap().len(), 2);
 }

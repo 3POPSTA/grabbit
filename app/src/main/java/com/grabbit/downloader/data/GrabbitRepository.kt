@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
 import com.grabbit.downloader.core.Core
 import com.grabbit.downloader.core.CoreHost
 import com.grabbit.downloader.service.DownloadForegroundService
@@ -85,6 +86,13 @@ class GrabbitRepository(private val appContext: Context) {
     /** Returns false when the download has to wait for Wi-Fi. */
     suspend fun startDownload(analysis: LinkAnalysisUiModel, category: MediaCategory, optionId: String): Boolean =
         inOrder { Core.download(json.encodeToString(analysis), category.name, optionId) }
+
+    /** Null when none of the folders holds statuses. */
+    suspend fun statuses(folders: List<Uri>): List<WhatsAppStatus>? = withContext(Dispatchers.IO) {
+        Core.statuses(folders.joinToString("\n"))?.let { json.decodeFromString<List<WhatsAppStatus>>(it) }
+    }
+
+    suspend fun saveStatus(status: WhatsAppStatus): Boolean = inOrder { Core.saveStatus(status.uri, status.name) }
 
     /** Returns false when resuming has to wait for Wi-Fi. */
     suspend fun togglePauseResume(transferId: String): Boolean = inOrder { Core.toggle(transferId) }

@@ -5,6 +5,7 @@ import java.util.Locale
 
 enum class MainTab(val label: String) {
     HOME("Grab"),
+    STATUS("Status"),
     DOWNLOADS("Downloads"),
     SETTINGS("Settings"),
 }
@@ -124,6 +125,42 @@ data class SavedMediaItem(
 ) {
     val metadataText: String
         get() = "$sizeLabel | $formatLabel | $dateLabel"
+
+    /** A status played straight from WhatsApp's folder, without a copy in the library. */
+    val isPreview: Boolean
+        get() = localFilePath.startsWith("content://")
+}
+
+enum class SaveState {
+    NOT_SAVED,
+    SAVING,
+    SAVED,
+}
+
+/** A WhatsApp status on this phone. [source] equals the `sourceUrl` of its saved copy. */
+@Serializable
+data class WhatsAppStatus(
+    val uri: String,
+    val name: String,
+    val category: MediaCategory,
+    val modifiedMs: Long,
+    val source: String,
+) {
+    /** What the player needs to show it. */
+    fun asPreview() = SavedMediaItem(
+        id = source,
+        title = "WhatsApp ${if (category == MediaCategory.IMAGE) "photo" else if (category == MediaCategory.MUSIC) "audio" else "video"}",
+        category = category,
+        sizeLabel = "",
+        sizeBytes = 0L,
+        formatLabel = "",
+        dateLabel = "",
+        savedTimestampMs = modifiedMs,
+        sourceUrl = source,
+        localFilePath = uri,
+        durationSeconds = 0,
+        platform = "WhatsApp",
+    )
 }
 
 @Serializable
@@ -145,11 +182,14 @@ data class PersistedAppState(
     val activeTransfers: List<TransferItem> = emptyList(),
 )
 
-enum class VaultFilter {
-    ALL,
-    VIDEOS,
-    MUSIC,
-    IMAGES,
+enum class VaultFilter(val label: String, private val category: MediaCategory?) {
+    ALL("All", null),
+    VIDEOS("Videos", MediaCategory.VIDEO),
+    MUSIC("Music", MediaCategory.MUSIC),
+    IMAGES("Images", MediaCategory.IMAGE),
+    ;
+
+    fun matches(category: MediaCategory): Boolean = this.category == null || this.category == category
 }
 
 fun formatDuration(seconds: Int): String {

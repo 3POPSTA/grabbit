@@ -2,7 +2,6 @@ package com.grabbit.downloader.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -44,15 +42,14 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.grabbit.downloader.data.SavedMediaItem
 import com.grabbit.downloader.data.VaultFilter
 import com.grabbit.downloader.ui.GrabbitUiState
+import com.grabbit.downloader.ui.components.FilterBar
 import com.grabbit.downloader.ui.components.SavedMediaRow
 import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
 
@@ -159,38 +156,12 @@ fun VaultScreen(
                         }
                     }
 
-                    // Segmented Filter Bar
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilterTabPill(
-                            label = "All",
-                            selected = uiState.vaultFilter == VaultFilter.ALL,
-                            onClick = { onFilterSelected(VaultFilter.ALL) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        FilterTabPill(
-                            label = "Videos",
-                            selected = uiState.vaultFilter == VaultFilter.VIDEOS,
-                            onClick = { onFilterSelected(VaultFilter.VIDEOS) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        FilterTabPill(
-                            label = "Music",
-                            selected = uiState.vaultFilter == VaultFilter.MUSIC,
-                            onClick = { onFilterSelected(VaultFilter.MUSIC) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        FilterTabPill(
-                            label = "Images",
-                            selected = uiState.vaultFilter == VaultFilter.IMAGES,
-                            onClick = { onFilterSelected(VaultFilter.IMAGES) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                    FilterBar(
+                        filters = VaultFilter.entries,
+                        selected = uiState.vaultFilter,
+                        onSelect = onFilterSelected,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
                 }
             }
 
@@ -276,37 +247,5 @@ fun VaultScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun FilterTabPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = GrabbitThemeTokens.colors
-    val type = GrabbitThemeTokens.typography
-    val bgColor = if (selected) colors.secondary else colors.surfaceContainer
-    val contentColor = if (selected) colors.onSecondary else colors.onSurfaceVariant
-
-    Row(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(CircleShape)
-            .background(bgColor)
-            .semantics { this.selected = selected }
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = type.labelSm,
-            color = contentColor,
-            maxLines = 1,
-        )
     }
 }

@@ -3,10 +3,13 @@
 use crate::engine::{Engine, Host, MediaInfo};
 use crate::extractor::Extractor;
 use crate::models::{Analysis, Category, Settings};
+use crate::statuses::Entry;
 use crate::{analyzer, http, links, scraper};
 use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jbyteArray, jstring};
 use jni::{JNIEnv, JavaVM};
+use std::fs::File;
+use std::os::fd::FromRawFd;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
@@ -156,6 +159,16 @@ impl Host for AndroidHost {
     fn announce_saved(&self, id: &str, title: &str, category: Category) {
         self.run("announceSaved", &[Arg::Text(id), Arg::Text(title), Arg::Text(category_name(category))]);
     }
+
+    fn list_folder(&self, tree: &str, folder: &str) -> Option<Vec<Entry>> {
+        serde_json::from_str(&self.text("listFolder", &[Arg::Text(tree), Arg::Text(folder)])?).ok()
+    }
+
+    fn open_document(&self, uri: &str) -> Option<File> {
+        let fd = self.call("openDocument", "I", &[Arg::Text(uri)], |_, value| value.i().ok()).filter(|fd| *fd >= 0)?;
+        // SAFETY: `openDocument` detaches the descriptor, so this is its only owner
+        Some(unsafe { File::from_raw_fd(fd) })
+    }
 }
 
 fn read(env: &mut JNIEnv, text: &JString) -> String {
@@ -228,6 +241,17 @@ export!(Java_com_grabbit_downloader_core_Core_download(env, analysis, category, 
 export!(Java_com_grabbit_downloader_core_Core_toggle(env, id) -> jboolean, 1, {
     let _ = &env;
     ENGINE.get().is_none_or(|engine| engine.toggle(&id)) as jboolean
+});
+
+export!(Java_com_grabbit_downloader_core_Core_statuses(env, trees) -> jstring, null_mut(), {
+    let trees: Vec<&str> = trees.lines().collect();
+    let found = ENGINE.get().and_then(|engine| engine.statuses(&trees));
+    give(&env, found.and_then(|statuses| serde_json::to_string(&statuses).ok()))
+});
+
+export!(Java_com_grabbit_downloader_core_Core_saveStatus(env, uri, name) -> jboolean, 0, {
+    let _ = &env;
+    ENGINE.get().is_some_and(|engine| engine.save_status(&uri, &name)) as jboolean
 });
 
 macro_rules! action {

@@ -6,6 +6,7 @@ use crate::download::{self, Outcome, Progress};
 use crate::extractor::{self, Extractor, Failure};
 use crate::info::{self, Info};
 use crate::models::*;
+use crate::statuses::{self, Entry};
 use crate::{clock, links, scraper};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -37,6 +38,9 @@ pub trait Host: Send + Sync + 'static {
     fn rename_in_gallery(&self, uri: &str, name: &str);
     fn remove_from_gallery(&self, uri: &str);
     fn announce_saved(&self, id: &str, title: &str, category: Category);
+    /// What is in a folder the user gave access to. An empty `folder` is the chosen folder itself.
+    fn list_folder(&self, tree: &str, folder: &str) -> Option<Vec<Entry>>;
+    fn open_document(&self, uri: &str) -> Option<fs::File>;
 }
 
 /// What the phone's own media reader says about a finished file.
@@ -408,6 +412,93 @@ impl Engine {
         self.host.remove_thumbnail(id, &item.thumbnail_path);
     }
 
+    /// The WhatsApp statuses in the given folders. None when there is no status folder in any of them.
+    pub fn statuses(&self, trees: &[&str]) -> Option<Vec<statuses::Status>> {
+        statuses::list(&*self.host, trees)
+    }
+
+    /// Copies a status into the library. Returns false when that failed, for example because it is gone.
+    pub fn save_status(&self, uri: &str, name: &str) -> bool {
+        let source = statuses::source(name);
+        if self.lock().saved_items.iter().any(|i| i.source_url == source) {
+            return true;
+        }
+        let Some(category) = statuses::category(name) else { return false };
+        let ext = links::ext_from_name(name).unwrap_or_default();
+        let title = match category {
+            Category::Video => "WhatsApp video",
+            Category::Music => "WhatsApp audio",
+            Category::Image => "WhatsApp photo",
+        };
+        let id = new_id();
+        let stage = self.stage_dir(&id);
+        let copy = || -> io::Result<SavedItem> {
+            let mut from = self.host.open_document(uri).ok_or(io::ErrorKind::NotFound)?;
+            fs::create_dir_all(&stage)?;
+            let file = stage.join("status.part");
+            if io::copy(&mut from, &mut fs::File::create(&file)?)? == 0 {
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            self.shelve(&id, &file, &ext, category, title, 0, &source, "WhatsApp", String::new())
+        };
+        let saved = copy();
+        let _ = fs::remove_dir_all(&stage);
+        let Ok(item) = saved else { return false };
+        self.change(|state| state.saved_items.insert(0, item));
+        true
+    }
+
+    /// Moves a finished file into the vault and the gallery. The caller adds it to the list.
+    #[allow(clippy::too_many_arguments)]
+    fn shelve(
+        &self,
+        id: &str,
+        file: &Path,
+        ext: &str,
+        category: Category,
+        title: &str,
+        duration: i32,
+        source: &str,
+        platform: &str,
+        thumbnail_url: String,
+    ) -> io::Result<SavedItem> {
+        let stage = self.stage_dir(id);
+        // Named with its real extension first: the phone's media reader goes by it
+        let staged = stage.join(format!("finished.{ext}"));
+        fs::rename(file, &staged)?;
+        let media = self.host.inspect(&staged);
+        let title = media.title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| title.to_string());
+        let saved = self.claim_vault_file(&title, ext)?;
+        if let Err(error) = fs::rename(&staged, &saved) {
+            let _ = fs::remove_file(&saved);
+            return Err(error);
+        }
+        let _ = fs::remove_dir_all(&stage);
+        let bytes = fs::metadata(&saved).map(|m| m.len() as i64).unwrap_or(0);
+        let thumbnail_path = self.host.thumbnail_for_file(id, &saved, &thumbnail_url, source).unwrap_or_default();
+        let gallery_name = file_name(&title, "Grabbit Media", ext);
+        let media_store_uri = self.host.add_to_gallery(&saved, &gallery_name, links::mime_for_ext(ext, category), category);
+        Ok(SavedItem {
+            id: id.to_string(),
+            title,
+            category,
+            size_label: links::format_bytes(bytes),
+            size_bytes: bytes,
+            format_label: ext.to_uppercase(),
+            date_label: clock::date_label(),
+            saved_timestamp_ms: clock::now_ms(),
+            source_url: source.to_string(),
+            local_file_path: saved.to_string_lossy().into_owned(),
+            duration_seconds: if media.duration_seconds > 0 { media.duration_seconds } else { duration },
+            is_favorite: false,
+            platform: platform.to_string(),
+            resolution: media.resolution,
+            media_store_uri,
+            thumbnail_url,
+            thumbnail_path,
+        })
+    }
+
     fn stage_dir(&self, id: &str) -> PathBuf {
         self.vault.join(".staging").join(id)
     }
@@ -680,6 +771,9 @@ impl Run<'_> {
             self.fetch_streams(&root)?;
             info_file = Some(path);
         }
+        if item.category == Category::Music {
+            drop_half_converted(&self.stage, item.audio_format.ext());
+        }
         let result = self.run_extractor(target, info_file.as_deref());
         let result = match result {
             Err(Failure::Failed(_)) if info_file.is_some() => {
@@ -690,7 +784,7 @@ impl Run<'_> {
             other => other,
         };
         result?;
-        let file = finished_file(&self.stage).ok_or_else(|| Stop::Failed(NOT_FOUND.into()))?;
+        let file = finished_file(&self.stage, None).ok_or_else(|| Stop::Failed(NOT_FOUND.into()))?;
         let ext = file.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_else(|| match item.category {
             Category::Music => item.audio_format.ext().into(),
             _ => "mp4".into(),
@@ -880,25 +974,6 @@ impl Run<'_> {
             t.speed_bytes_per_sec = 0;
         })?;
         let engine = self.engine;
-        // Named with its real extension first: the phone's media reader goes by it
-        let staged = self.stage.join(format!("finished.{ext}"));
-        fs::rename(file, &staged)?;
-        let media = engine.host.inspect(&staged);
-        let title = media.title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| title.to_string());
-        let saved = engine.claim_vault_file(&title, ext)?;
-        if let Err(error) = fs::rename(&staged, &saved) {
-            let _ = fs::remove_file(&saved);
-            return Err(error.into());
-        }
-        let undo = |thumbnail: &str, uri: Option<&str>| {
-            let _ = fs::remove_file(&saved);
-            engine.host.remove_thumbnail(&self.item.id, thumbnail);
-            if let Some(uri) = uri {
-                engine.host.remove_from_gallery(uri);
-            }
-        };
-        let _ = fs::remove_dir_all(&self.stage);
-        let bytes = fs::metadata(&saved).map(|m| m.len() as i64).unwrap_or(0);
         let thumbnail_url = engine
             .lock()
             .active_transfers
@@ -906,33 +981,18 @@ impl Run<'_> {
             .find(|t| t.id == self.item.id)
             .map_or(self.item.thumbnail_url.clone(), |t| t.thumbnail_url.clone());
         let source = &self.item.source_url;
-        let thumbnail = engine.host.thumbnail_for_file(&self.item.id, &saved, &thumbnail_url, source).unwrap_or_default();
-        let gallery_name = file_name(&title, "Grabbit Media", ext);
-        let mime = links::mime_for_ext(ext, category);
-        let uri = engine.host.add_to_gallery(&saved, &gallery_name, mime, category);
-        let item = SavedItem {
-            id: self.item.id.clone(),
-            title: title.clone(),
-            category,
-            size_label: links::format_bytes(bytes),
-            size_bytes: bytes,
-            format_label: ext.to_uppercase(),
-            date_label: clock::date_label(),
-            saved_timestamp_ms: clock::now_ms(),
-            source_url: source.clone(),
-            local_file_path: saved.to_string_lossy().into_owned(),
-            duration_seconds: if media.duration_seconds > 0 { media.duration_seconds } else { duration },
-            is_favorite: false,
-            platform: links::platform(source).to_string(),
-            resolution: media.resolution,
-            media_store_uri: uri.clone(),
-            thumbnail_url,
-            thumbnail_path: thumbnail.clone(),
-        };
+        let platform = links::platform(source);
+        let item = engine.shelve(&self.item.id, file, ext, category, title, duration, source, platform, thumbnail_url)?;
+        let title = item.title.clone();
         let mut state = engine.lock();
         let Some(index) = state.active_transfers.iter().position(|t| t.id == item.id) else {
             drop(state);
-            undo(&thumbnail, uri.as_deref()); // cancelled at the last moment
+            // Cancelled at the last moment
+            let _ = fs::remove_file(&item.local_file_path);
+            engine.host.remove_thumbnail(&item.id, &item.thumbnail_path);
+            if let Some(uri) = &item.media_store_uri {
+                engine.host.remove_from_gallery(uri);
+            }
             return Err(Stop::Quietly);
         };
         state.active_transfers.remove(index);
@@ -986,7 +1046,16 @@ fn clear(stage: &Path) {
 }
 
 /// The largest file that is not a leftover or a cover image.
-fn finished_file(stage: &Path) -> Option<PathBuf> {
+/// A song paused while being converted leaves half a file under its final name. The extractor would take that
+/// for the finished song, so it goes when the file it was made from is still there.
+pub fn drop_half_converted(stage: &Path, ext: &str) {
+    let half = stage.join(format!("media.{ext}"));
+    if half.exists() && finished_file(stage, Some(&half)).is_some() {
+        let _ = fs::remove_file(half);
+    }
+}
+
+fn finished_file(stage: &Path, except: Option<&Path>) -> Option<PathBuf> {
     let leftovers = ["part", "ytdl", "temp", "tmp", "json", "info", "meta", "grab"];
     fs::read_dir(stage)
         .ok()?
@@ -994,7 +1063,7 @@ fn finished_file(stage: &Path) -> Option<PathBuf> {
         .filter_map(|entry| {
             let ext = entry.path().extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
             let meta = entry.metadata().ok()?;
-            let usable = meta.is_file() && meta.len() > 0 && !leftovers.contains(&ext.as_str()) && !links::is_image_ext(&ext);
+            let usable = Some(entry.path().as_path()) != except && meta.is_file() && meta.len() > 0 && !leftovers.contains(&ext.as_str()) && !links::is_image_ext(&ext);
             usable.then(|| (meta.len(), entry.path()))
         })
         .max()
@@ -1018,7 +1087,7 @@ pub fn friendly_error(raw: &str) -> String {
         "Video unavailable or removed"
     } else if has(&["unsupported url", "no suitable"]) {
         "Unsupported link — try another URL"
-    } else if has(&["network", "timed out", "resolve host", "connection"]) {
+    } else if has(&["network", "timed out", "resolve host", "connection", "body closed"]) {
         "Network error — tap Resume"
     } else if has(&["no space", "storage"]) {
         "Not enough storage space"

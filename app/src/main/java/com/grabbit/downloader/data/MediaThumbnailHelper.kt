@@ -17,6 +17,9 @@ import java.io.FileOutputStream
 object MediaThumbnailHelper {
 
     private const val MAX_THUMB_DIM = 480
+
+    /** Status pictures are shown larger, two in a row. */
+    private const val STATUS_THUMB_DIM = 640
     private const val JPEG_QUALITY = 85
 
     private val memoryCache = object : LruCache<String, Bitmap>(12 * 1024) {
@@ -89,9 +92,34 @@ object MediaThumbnailHelper {
         if (isImage(file)) {
             decodeFileBitmap(file, maxDim)?.let { return it }
         }
+        return pictureFrom(maxDim) { it.setDataSource(file.absolutePath) }
+    }
+
+    /** Small picture of a status, kept in memory only because the status itself soon disappears. */
+    suspend fun loadStatusBitmap(context: Context, source: String, uri: String): Bitmap? = withContext(Dispatchers.IO) {
+        getMemoryCached(source) ?: loadSemaphore.withPermit {
+            val picture = if (isImage(File(source))) {
+                decodeDocument(context, uri, STATUS_THUMB_DIM)
+            } else {
+                runCatching {
+                    StatusFolders.descriptor(context, uri)?.use { file ->
+                        pictureFrom(STATUS_THUMB_DIM) { it.setDataSource(file.fileDescriptor) }
+                    }
+                }.getOrNull()
+            }
+            picture?.also { memoryCache.put(source, it) }
+        }
+    }
+
+    fun decodeDocument(context: Context, uri: String, maxDim: Int): Bitmap? = decodeSampled(maxDim) { options ->
+        // Opened again for each pass: decoding moves the position in the file
+        StatusFolders.descriptor(context, uri)?.use { BitmapFactory.decodeFileDescriptor(it.fileDescriptor, null, options) }
+    }
+
+    private fun pictureFrom(maxDim: Int, open: (MediaMetadataRetriever) -> Unit): Bitmap? {
         val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(file.absolutePath)
+            open(retriever)
 
             val embedded = runCatching { retriever.embeddedPicture }.getOrNull()
             if (embedded != null && embedded.isNotEmpty()) {
@@ -202,6 +230,7 @@ object MediaThumbnailHelper {
         sourceUrl: String,
     ): Bitmap? = withContext(Dispatchers.IO) {
         getMemoryCached(id)?.let { return@withContext it }
+        if (localFilePath.startsWith("content://")) return@withContext loadStatusBitmap(context, id, localFilePath)
 
         loadSemaphore.withPermit {
             getMemoryCached(id)?.let { return@withPermit it }
@@ -259,30 +288,23 @@ object MediaThumbnailHelper {
         return cleaned.ifBlank { "thumb" }
     }
 
-    private fun decodeSampledBitmap(bytes: ByteArray, maxDim: Int): Bitmap? = runCatching {
+    private fun decodeSampledBitmap(bytes: ByteArray, maxDim: Int): Bitmap? =
+        decodeSampled(maxDim) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
+
+    fun decodeFileBitmap(file: File, maxDim: Int): Bitmap? =
+        decodeSampled(maxDim) { BitmapFactory.decodeFile(file.absolutePath, it) }
+
+    /** Reads the size first, then only as many pixels as needed. */
+    private fun decodeSampled(maxDim: Int, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        decode(bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
 
         val sampleOptions = BitmapFactory.Options().apply {
             inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, sampleOptions) ?: return@runCatching null
-        scaleDown(decoded, maxDim)
-    }.getOrNull()
-
-    fun decodeFileBitmap(file: File, maxDim: Int): Bitmap? = runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-
-        val sampleOptions = BitmapFactory.Options().apply {
-            inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        val decoded = BitmapFactory.decodeFile(file.absolutePath, sampleOptions) ?: return@runCatching null
-        scaleDown(decoded, maxDim)
+        decode(sampleOptions)?.let { scaleDown(it, maxDim) }
     }.getOrNull()
 
     private fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {

@@ -1,6 +1,7 @@
 package com.grabbit.downloader.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.grabbit.downloader.GrabbitApplication
@@ -10,9 +11,12 @@ import com.grabbit.downloader.data.LinkAnalysisUiModel
 import com.grabbit.downloader.data.MainTab
 import com.grabbit.downloader.data.MediaCategory
 import com.grabbit.downloader.data.PersistedAppState
+import com.grabbit.downloader.data.SaveState
 import com.grabbit.downloader.data.SavedMediaItem
+import com.grabbit.downloader.data.StatusFolders
 import com.grabbit.downloader.data.StorageHelper
 import com.grabbit.downloader.data.VaultFilter
+import com.grabbit.downloader.data.WhatsAppStatus
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +24,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+enum class StatusAccess {
+    LOADING,
+    NEEDS_FOLDER,
+    READY,
+}
 
 data class GrabbitUiState(
     val selectedTab: MainTab = MainTab.HOME,
@@ -36,6 +46,12 @@ data class GrabbitUiState(
     val qualitySheetCategory: MediaCategory = MediaCategory.VIDEO,
     val selectedQualityOptionId: String? = null,
     val toastMessage: String? = null,
+    val statusAccess: StatusAccess = StatusAccess.LOADING,
+    val statuses: List<WhatsAppStatus> = emptyList(),
+    val statusFilter: VaultFilter = VaultFilter.ALL,
+    val savingStatuses: Set<String> = emptySet(),
+    /** WhatsApp Business is on this phone, but its folder was not chosen yet. */
+    val canAddBusiness: Boolean = false,
     val appState: PersistedAppState = PersistedAppState(),
 ) {
 
@@ -49,12 +65,7 @@ data class GrabbitUiState(
             val query = vaultSearchQuery.trim().lowercase()
             val searchingFavorites = query == "favorite" || query == "favorites" || query == "starred"
             return appState.savedItems.filter { item ->
-                val matchesCat = when (vaultFilter) {
-                    VaultFilter.ALL -> true
-                    VaultFilter.VIDEOS -> item.category == MediaCategory.VIDEO
-                    VaultFilter.MUSIC -> item.category == MediaCategory.MUSIC
-                    VaultFilter.IMAGES -> item.category == MediaCategory.IMAGE
-                }
+                val matchesCat = vaultFilter.matches(item.category)
                 val catName = when (item.category) {
                     MediaCategory.VIDEO -> "videos"
                     MediaCategory.MUSIC -> "music"
@@ -70,8 +81,18 @@ data class GrabbitUiState(
             }
         }
 
+    val filteredStatuses: List<WhatsAppStatus>
+        get() = statuses.filter { statusFilter.matches(it.category) }
+
+    fun saveStateOf(source: String): SaveState = when {
+        appState.savedItems.any { it.sourceUrl == source } -> SaveState.SAVED
+        source in savingStatuses -> SaveState.SAVING
+        else -> SaveState.NOT_SAVED
+    }
+
     /** What the player scrolls through: the list the user is looking at, or everything, newest first. */
     fun queueFor(itemId: String): List<String> {
+        if (selectedTab == MainTab.STATUS) return filteredStatuses.map { it.source }
         val visible = if (selectedTab == MainTab.DOWNLOADS) filteredVaultItems else emptyList()
         return visible.ifEmpty { appState.savedItems.sortedByDescending { it.savedTimestampMs } }
             .map { it.id }
@@ -79,7 +100,9 @@ data class GrabbitUiState(
     }
 
     val playerItems: List<SavedMediaItem>
-        get() = playerQueue.mapNotNull(::findSavedItem)
+        get() = playerQueue.mapNotNull { id ->
+            findSavedItem(id) ?: statuses.firstOrNull { it.source == id }?.asPreview()
+        }
 
     fun findSavedItem(id: String?): SavedMediaItem? =
         id?.let { target -> appState.savedItems.firstOrNull { it.id == target } }
@@ -91,6 +114,8 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
     private var lastHandledUrl: String? = null
     private var preInspectJob: Job? = null
     private var activeSheetInspectJob: Job? = null
+    private var statusJob: Job? = null
+    private var choosingFolder = false
 
     private val _uiState = MutableStateFlow(
         GrabbitUiState(
@@ -110,6 +135,73 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectTab(tab: MainTab) {
         _uiState.update { it.copy(selectedTab = tab) }
+        refreshStatuses()
+    }
+
+    /** Reads the status folders again, but only while they are on screen. */
+    fun refreshStatuses() {
+        if (_uiState.value.selectedTab != MainTab.STATUS) return
+        // Coming back from the folder picker also resumes the app; the chosen folder is still being checked then
+        if (choosingFolder) return
+        statusJob?.cancel()
+        statusJob = viewModelScope.launch { loadStatuses() }
+    }
+
+    private suspend fun loadStatuses() {
+        val app = getApplication<Application>()
+        val folders = StatusFolders.granted(app)
+        val found = if (folders.isEmpty()) null else repository.statuses(folders)
+        _uiState.update {
+            it.copy(
+                statusAccess = if (found == null) StatusAccess.NEEDS_FOLDER else StatusAccess.READY,
+                statuses = found.orEmpty(),
+                canAddBusiness = !StatusFolders.coversBusiness(folders) &&
+                    StatusFolders.isInstalled(app, StatusFolders.WHATSAPP_BUSINESS),
+            )
+        }
+    }
+
+    /** Keeps access to the folder when it holds statuses. Null means the user went back without choosing. */
+    fun onStatusFolderChosen(folder: Uri?) {
+        if (folder == null) return
+        val app = getApplication<Application>()
+        // Choosing a folder that is already in use must not end its access
+        val known = folder in StatusFolders.granted(app)
+        choosingFolder = true
+        statusJob?.cancel()
+        statusJob = viewModelScope.launch {
+            try {
+                val usable = StatusFolders.keep(app, folder) && repository.statuses(listOf(folder)) != null
+                if (!usable) {
+                    if (!known) StatusFolders.release(app, folder)
+                    showMessage("No WhatsApp statuses in that folder")
+                }
+                loadStatuses()
+            } finally {
+                choosingFolder = false
+            }
+        }
+    }
+
+    fun onStatusFilterSelected(filter: VaultFilter) {
+        _uiState.update { it.copy(statusFilter = filter) }
+    }
+
+    fun saveStatus(source: String) {
+        val status = _uiState.value.statuses.firstOrNull { it.source == source } ?: return
+        if (_uiState.value.saveStateOf(source) != SaveState.NOT_SAVED) return
+        _uiState.update { it.copy(savingStatuses = it.savingStatuses + status.source) }
+        viewModelScope.launch {
+            val saved = repository.saveStatus(status)
+            _uiState.update { it.copy(savingStatuses = it.savingStatuses - status.source) }
+            showMessage(if (saved) "Saved to Downloads" else "Could not save this status")
+            refreshStorageLabel()
+            if (!saved) refreshStatuses()
+        }
+    }
+
+    fun showMessage(message: String) {
+        _uiState.update { it.copy(toastMessage = message) }
     }
 
     private fun findLink(text: String?): String? = text?.let(Core::findLink)

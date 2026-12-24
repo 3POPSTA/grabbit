@@ -22,12 +22,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,9 +41,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Forward5
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Replay5
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -88,10 +95,11 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
-import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -99,6 +107,7 @@ import androidx.media3.ui.PlayerView
 import com.grabbit.downloader.R
 import com.grabbit.downloader.data.formatDuration
 import com.grabbit.downloader.data.MediaCategory
+import com.grabbit.downloader.data.SaveState
 import com.grabbit.downloader.data.SavedMediaItem
 import com.grabbit.downloader.ui.components.PlayerOptionsSheet
 import com.grabbit.downloader.ui.components.icon
@@ -116,6 +125,7 @@ private const val IMAGE_AUTO_SCROLL_MS = 5_000L
 private const val MAX_PINCH = 5f
 
 /** Full-screen vertical feed. One player serves every page, so two files can never sound at once. */
+@OptIn(UnstableApi::class)
 @Composable
 fun ReelsPlayer(
     items: List<SavedMediaItem>,
@@ -123,6 +133,8 @@ fun ReelsPlayer(
     keepMusicPlaying: Boolean,
     autoScroll: Boolean,
     detailsOpen: Boolean,
+    saveStateOf: (SavedMediaItem) -> SaveState,
+    onSave: (SavedMediaItem) -> Unit,
     onAutoScrollChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     onShare: (SavedMediaItem) -> Unit,
@@ -146,7 +158,7 @@ fun ReelsPlayer(
     var wantsToPlay by remember { mutableStateOf(true) }
     var ended by remember { mutableStateOf(false) }
     var firstFrameShown by remember { mutableStateOf(false) }
-    var videoRatio by remember { mutableFloatStateOf(0f) }
+    var failed by remember { mutableStateOf(false) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var inForeground by remember { mutableStateOf(true) }
@@ -162,6 +174,8 @@ fun ReelsPlayer(
                 true,
             )
             .setHandleAudioBecomingNoisy(true)
+            // The files are on the phone, so a few seconds ahead are enough; the default keeps up to 50 in memory
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(5_000, 10_000, 500, 1_000).build())
             .build()
     }
 
@@ -191,14 +205,12 @@ fun ReelsPlayer(
                 wantsToPlay = playWhenReady
             }
 
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                if (videoSize.height > 0) {
-                    videoRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
-                }
-            }
-
             override fun onRenderedFirstFrame() {
                 firstFrameShown = true
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                failed = true
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -219,18 +231,18 @@ fun ReelsPlayer(
         holding = false
         ended = false
         firstFrameShown = false
-        videoRatio = 0f
+        failed = false
         positionMs = 0L
         durationMs = (currentItem?.durationSeconds ?: 0) * 1000L
-        val file = currentItem?.takeIf { it.category != MediaCategory.IMAGE }?.existingFile()
-        if (currentItem == null || file == null) {
+        val uri = currentItem?.takeIf { it.category != MediaCategory.IMAGE }?.playableUri()
+        if (currentItem == null || uri == null) {
             player.stop()
             player.clearMediaItems()
             return@LaunchedEffect
         }
         player.setMediaItem(
             MediaItem.Builder()
-                .setUri(Uri.fromFile(file))
+                .setUri(uri)
                 .setMediaMetadata(
                     MediaMetadata.Builder()
                         .setTitle(currentItem.title)
@@ -329,10 +341,10 @@ fun ReelsPlayer(
                 item = item,
                 player = player.takeIf { active },
                 showPoster = !active || !firstFrameShown,
+                failed = active && failed,
                 paused = active && (!wantsToPlay || (ended && !autoAdvance)),
                 holding = active && holding,
                 positionMs = { if (active) positionMs else 0L },
-                videoRatio = if (active) videoRatio else 0f,
                 // Right after a swipe the player still holds the previous file, and an image has no length
                 durationMs = durationMs.takeIf { active && it > 0L } ?: (item.durationSeconds * 1000L),
                 onTogglePlay = ::togglePlay,
@@ -375,6 +387,9 @@ fun ReelsPlayer(
                         )
                     }
                 }
+                if (currentItem?.isPreview == true) {
+                    SaveButton(state = saveStateOf(currentItem), onClick = { onSave(currentItem) })
+                }
                 IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
@@ -388,6 +403,8 @@ fun ReelsPlayer(
     }
 
     if (menuOpen && currentItem != null) {
+        // A status that is only being watched is not the user's file yet
+        val isSaved = !currentItem.isPreview
         PlayerOptionsSheet(
             item = currentItem,
             speed = speed,
@@ -398,38 +415,74 @@ fun ReelsPlayer(
             onShare = {
                 menuOpen = false
                 onShare(currentItem)
-            },
+            }.takeIf { isSaved },
             onDetails = {
                 menuOpen = false
                 onDetails(currentItem)
-            },
+            }.takeIf { isSaved },
             onDelete = {
                 menuOpen = false
                 onDelete(currentItem)
-            },
+            }.takeIf { isSaved },
         )
     }
 }
-
-/** Only pictures shaped like the screen fill it. Anything wider or much taller is shown whole. */
-internal fun fillsStage(ratio: Float): Boolean = ratio in 0.44f..0.6f
 
 /** The bar stays on screen while it fades out, when the length may already be 0. */
 internal fun progressFraction(positionMs: Long, durationMs: Long): Float =
     if (durationMs <= 0L) 0f else (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
 
-private fun SavedMediaItem.existingFile(): File? =
-    localFilePath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }
+private fun SavedMediaItem.playableUri(): Uri? =
+    if (isPreview) {
+        Uri.parse(localFilePath)
+    } else {
+        localFilePath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }?.let(Uri::fromFile)
+    }
+
+/** Keeps a copy of the status on screen. */
+@Composable
+private fun SaveButton(state: SaveState, onClick: () -> Unit) {
+    val saved = state == SaveState.SAVED
+    val label = when (state) {
+        SaveState.NOT_SAVED -> "Download"
+        SaveState.SAVING -> "Saving"
+        SaveState.SAVED -> "Saved"
+    }
+    Button(
+        onClick = onClick,
+        enabled = state == SaveState.NOT_SAVED,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = DarkGrabbitPalette.primary,
+            contentColor = DarkGrabbitPalette.onPrimary,
+            disabledContainerColor = DarkGrabbitPalette.surfaceContainerHigh,
+            disabledContentColor = Color.White,
+        ),
+        contentPadding = PaddingValues(horizontal = 14.dp),
+        modifier = Modifier.heightIn(min = 40.dp),
+    ) {
+        if (state == SaveState.SAVING) {
+            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+        } else {
+            Icon(
+                imageVector = if (saved) Icons.Outlined.Check else Icons.Outlined.Download,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Text(label, style = GrabbitThemeTokens.typography.labelSm, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+    }
+}
 
 @Composable
 private fun ReelPage(
     item: SavedMediaItem,
     player: Player?,
     showPoster: Boolean,
+    failed: Boolean,
     paused: Boolean,
     holding: Boolean,
     positionMs: () -> Long,
-    videoRatio: Float,
     durationMs: Long,
     onTogglePlay: () -> Unit,
     onHoldChange: (Boolean) -> Unit,
@@ -437,9 +490,10 @@ private fun ReelPage(
 ) {
     val type = GrabbitThemeTokens.typography
     val isImage = item.category == MediaCategory.IMAGE
-    val fileExists = remember(item.localFilePath) { item.existingFile() != null }
-    // Null until the user pinches: then the shape of the file no longer decides
-    var pinchedFill by remember(item.id) { mutableStateOf<Boolean?>(null) }
+    val fileExists = remember(item.localFilePath) { item.playableUri() != null }
+    val playable = fileExists && !failed
+    // Everything is shown whole, with black bars where needed; only pinching out fills the screen
+    var fill by remember(item.id) { mutableStateOf(false) }
     var pinch by remember(item.id) { mutableFloatStateOf(1f) }
     var pan by remember(item.id) { mutableStateOf(Offset.Zero) }
     var skipped by remember(item.id) { mutableLongStateOf(0L) }
@@ -454,7 +508,7 @@ private fun ReelPage(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        // Phones are filled edge to edge; on a wider screen the page is a centred 9:16 column
+        // Phones use the whole screen; on a wider one the page is a centred 9:16 column
         val stage = if (maxWidth / maxHeight > STAGE_RATIO) {
             Modifier.fillMaxHeight().aspectRatio(STAGE_RATIO)
         } else {
@@ -474,7 +528,7 @@ private fun ReelPage(
                                 event.changes.forEach { it.consume() }
                             }
                         } while (event.changes.any { it.pressed })
-                        if (pinch < 0.85f) pinchedFill = false else if (pinch > 1.15f) pinchedFill = true
+                        if (pinch < 0.85f) fill = false else if (pinch > 1.15f) fill = true
                         pinch = 1f
                         pan = Offset.Zero
                     }
@@ -493,20 +547,21 @@ private fun ReelPage(
             ) {
                 when {
                     !fileExists -> Text("File not found", style = type.bodyMd, color = Color.White)
-                    isImage -> ReelImage(item = item, pinchedFill = pinchedFill)
+                    failed -> Text("Can't play this file", style = type.bodyMd, color = Color.White)
+                    isImage -> ReelImage(item = item, fill = fill)
                     else -> {
                         if (player != null && item.category == MediaCategory.VIDEO) {
-                            ReelVideo(player = player, fill = pinchedFill ?: fillsStage(videoRatio))
+                            ReelVideo(player = player, fill = fill)
                         }
                         if (showPoster || item.category == MediaCategory.MUSIC) {
-                            ReelPoster(item = item, pinchedFill = pinchedFill)
+                            ReelPoster(item = item, fill = fill)
                         }
                     }
                 }
             }
 
             // Tap to pause, hold for 2x; a double tap on either side skips 5 seconds
-            if (!isImage && fileExists) {
+            if (!isImage && playable) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     val skip: (Long) -> Unit = { delta ->
                         skipped = delta
@@ -538,7 +593,7 @@ private fun ReelPage(
             }
 
             AnimatedVisibility(
-                visible = paused && fileExists && !isImage,
+                visible = paused && playable && !isImage,
                 enter = fadeIn() + scaleIn(initialScale = 1.3f),
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.Center),
@@ -577,7 +632,7 @@ private fun ReelPage(
             }
 
             AnimatedVisibility(
-                visible = !holding && !isImage && fileExists && durationMs > 0L,
+                visible = !holding && !isImage && playable && durationMs > 0L,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),
@@ -630,7 +685,7 @@ private fun ReelVideo(player: Player, fill: Boolean) {
 
 /** Cover art for songs, and the picture shown until a video's first frame is ready. */
 @Composable
-private fun ReelPoster(item: SavedMediaItem, pinchedFill: Boolean?) {
+private fun ReelPoster(item: SavedMediaItem, fill: Boolean) {
     val cover = rememberMediaThumbnail(
         id = item.id,
         localFilePath = item.localFilePath,
@@ -639,7 +694,6 @@ private fun ReelPoster(item: SavedMediaItem, pinchedFill: Boolean?) {
         sourceUrl = item.sourceUrl,
     )
     if (cover != null) {
-        val fill = pinchedFill ?: fillsStage(cover.width.toFloat() / cover.height)
         Image(
             bitmap = cover,
             contentDescription = null,

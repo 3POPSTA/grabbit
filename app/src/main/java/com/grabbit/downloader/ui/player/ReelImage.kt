@@ -5,6 +5,7 @@ import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.os.Build
 import android.widget.ImageView
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,10 +33,10 @@ private sealed interface ImageLoad {
 }
 
 @Composable
-internal fun ReelImage(item: SavedMediaItem, pinchedFill: Boolean?) {
+internal fun ReelImage(item: SavedMediaItem, fill: Boolean) {
     val context = LocalContext.current
     val image by produceState<ImageLoad>(ImageLoad.Loading, item.localFilePath) {
-        value = withContext(Dispatchers.IO) { loadDrawable(context, File(item.localFilePath)) }
+        value = withContext(Dispatchers.IO) { loadDrawable(context, item) }
             ?.let { ImageLoad.Ready(it) }
             ?: ImageLoad.Failed
     }
@@ -45,8 +46,6 @@ internal fun ReelImage(item: SavedMediaItem, pinchedFill: Boolean?) {
         is ImageLoad.Ready -> AndroidView(
             factory = { ctx -> ImageView(ctx).apply { contentDescription = item.title } },
             update = { view ->
-                val shape = state.drawable.intrinsicWidth.toFloat() / state.drawable.intrinsicHeight
-                val fill = pinchedFill ?: fillsStage(shape)
                 view.scaleType = if (fill) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
                 if (view.drawable !== state.drawable) view.setImageDrawable(state.drawable)
             },
@@ -56,11 +55,17 @@ internal fun ReelImage(item: SavedMediaItem, pinchedFill: Boolean?) {
 }
 
 /** Decodes no more pixels than the screen can show, which keeps large photos out of memory. */
-private fun loadDrawable(context: Context, file: File): Drawable? = runCatching {
+private fun loadDrawable(context: Context, item: SavedMediaItem): Drawable? = runCatching {
+    val file = File(item.localFilePath)
     val screen = context.resources.displayMetrics
     val maxSide = maxOf(screen.widthPixels, screen.heightPixels)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { decoder, info, _ ->
+        val source = if (item.isPreview) {
+            ImageDecoder.createSource(context.contentResolver, Uri.parse(item.localFilePath))
+        } else {
+            ImageDecoder.createSource(file)
+        }
+        val drawable = ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
             val longestSide = maxOf(info.size.width, info.size.height)
             if (longestSide > maxSide) {
                 decoder.setTargetSampleSize((longestSide + maxSide - 1) / maxSide)
@@ -69,6 +74,11 @@ private fun loadDrawable(context: Context, file: File): Drawable? = runCatching 
         (drawable as? AnimatedImageDrawable)?.start()
         drawable
     } else {
-        MediaThumbnailHelper.decodeFileBitmap(file, maxSide)?.let { BitmapDrawable(context.resources, it) }
+        val picture = if (item.isPreview) {
+            MediaThumbnailHelper.decodeDocument(context, item.localFilePath, maxSide)
+        } else {
+            MediaThumbnailHelper.decodeFileBitmap(file, maxSide)
+        }
+        picture?.let { BitmapDrawable(context.resources, it) }
     }
 }.getOrNull()

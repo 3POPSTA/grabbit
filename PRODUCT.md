@@ -26,7 +26,7 @@ A single calm, jargon-free Android app combining on-device multi-platform link e
 
 ## Capabilities and Constraints
 
-- **Must preserve all 3 top-level destinations:** `Grab` (paste/share link input, active transfers with live speed & pause/resume/cancel, recently saved preview), `Downloads` (search, `All`/`Videos`/`Music` filters, saved media library with thumbnails, options sheet, rename/details/share/delete), and `Settings` (Wi-Fi only, auto-paste links, keep music playing, default video quality, notify when saved, dark mode).
+- **Must preserve all 4 top-level destinations:** `Grab` (paste/share link input, active transfers with live speed & pause/resume/cancel, recently saved preview), `Status` (WhatsApp statuses already watched on this phone, `All`/`Videos`/`Images` filters, tap to play without saving, download button on the picture and in the player), `Downloads` (search, `All`/`Videos`/`Music` filters, saved media library with thumbnails, options sheet, rename/details/share/delete), and `Settings` (Wi-Fi only, auto-paste links, keep music playing, default video quality, notify when saved, dark mode, and an About page with version, links, privacy and licences).
 - **Must support Dynamic Color (Material You)** as a user-selectable option alongside Grabbit's custom theme on Android 12+.
 - **Adaptive layouts** for both compact phones (`< 600dp`) and wider tablets/foldables (`>= 600dp`).
 - **Must preserve core flows:** `QualityPickerBottomSheet` on `Grab it` (360p/380p, 480p, 720p, 1080p, 1440p, 4K, Original, M4A Original, MP3 High/Compact), real cached thumbnails (video frame, embedded artwork, or platform thumbnail), live speed/progress telemetry, and the full-screen `ReelsPlayer` feed with `ExoPlayer`, `MediaSession`, swipe between files, tap to pause, hold for 2×, double-tap `-5s`/`+5s`, and a 3-dots menu (share, details, speed, auto scroll, delete).
@@ -36,7 +36,7 @@ A single calm, jargon-free Android app combining on-device multi-platform link e
 
 - **App name:** Grabbit (grab + rabbit): quick to grab any link.
 - **Logo:** a rabbit whose nose is a download arrow (`ic_grabbit.xml`), white on play red.
-- **Voice:** Plain-English, everyday language with zero technical jargon (never expose `yt-dlp`, `FFmpeg`, `HLS`, `DASH`, codec strings, or internal errors in user-facing copy).
+- **Voice:** Plain-English, everyday language with zero technical jargon (never expose `yt-dlp`, `FFmpeg`, `HLS`, `DASH`, codec strings, or internal errors in user-facing copy). The one exception is the open-source list on the About page, which has to name the software it credits.
 
 ## Evidence on Hand
 

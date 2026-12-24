@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +71,7 @@ import androidx.core.view.WindowCompat
 import com.grabbit.downloader.data.formatDuration
 import com.grabbit.downloader.data.MediaCategory
 import com.grabbit.downloader.data.SavedMediaItem
+import com.grabbit.downloader.data.VaultFilter
 import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
 
 @Composable
@@ -180,70 +182,55 @@ private fun MoreButton(item: SavedMediaItem, onClick: () -> Unit) {
     }
 }
 
-/** Large poster-style card for the Home row. */
+/** One tap shows a single kind of media. */
 @Composable
-fun SavedMediaCard(
-    item: SavedMediaItem,
+fun FilterBar(
+    filters: List<VaultFilter>,
+    selected: VaultFilter,
+    onSelect: (VaultFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        filters.forEach { filter ->
+            FilterTabPill(
+                label = filter.label,
+                selected = filter == selected,
+                onClick = { onSelect(filter) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilterTabPill(
+    label: String,
+    selected: Boolean,
     onClick: () -> Unit,
-    onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = GrabbitThemeTokens.colors
     val type = GrabbitThemeTokens.typography
+    val bgColor = if (selected) colors.secondary else colors.surfaceContainer
+    val contentColor = if (selected) colors.onSecondary else colors.onSurfaceVariant
 
-    Column(
+    Row(
         modifier = modifier
-            .width(248.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(colors.surfaceContainerLowest)
-            .clickable(onClick = onClick),
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(bgColor)
+            .semantics { this.selected = selected }
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        MediaThumbnail(
-            id = item.id,
-            title = item.title,
-            category = item.category,
-            localFilePath = item.localFilePath,
-            thumbnailPath = item.thumbnailPath,
-            thumbnailUrl = item.thumbnailUrl,
-            sourceUrl = item.sourceUrl,
-            size = 140.dp,
-            width = 248.dp,
-            height = 140.dp,
-            cornerRadius = 0.dp,
-            iconSize = 40.dp,
-            fallbackIconTint = item.category.tint,
-            durationText = item.durationLabel(),
+        Text(
+            text = label,
+            style = type.labelSm,
+            color = contentColor,
+            maxLines = 1,
         )
-        Row(
-            modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = item.title,
-                    style = type.titleMd,
-                    color = colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FormatBadge(item)
-                    Text(
-                        text = item.sizeLabel,
-                        style = type.bodySm,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
-            MoreButton(item, onMoreClick)
-        }
     }
 }
 
@@ -448,7 +435,7 @@ private val PlayerSpeeds = listOf(0.25f, 0.5f, 1f, 1.5f, 2f)
 
 private fun speedLabel(speed: Float): String = "${speed.toString().removeSuffix(".0")}×"
 
-/** The player's 3-dots menu. */
+/** The player's 3-dots menu. An action that is null does not apply to this file and is left out. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerOptionsSheet(
@@ -458,9 +445,9 @@ fun PlayerOptionsSheet(
     onSpeedChange: (Float) -> Unit,
     onAutoScrollChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
-    onShare: () -> Unit,
-    onDetails: () -> Unit,
-    onDelete: () -> Unit,
+    onShare: (() -> Unit)?,
+    onDetails: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
 ) {
     val colors = GrabbitThemeTokens.colors
     val type = GrabbitThemeTokens.typography
@@ -482,8 +469,8 @@ fun PlayerOptionsSheet(
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            OptionSheetRow(Icons.Outlined.Share, colors.onSurface, "Share", colors.onSurface, onShare)
-            OptionSheetRow(Icons.Outlined.Info, colors.onSurface, "Details", colors.onSurface, onDetails)
+            if (onShare != null) OptionSheetRow(Icons.Outlined.Share, colors.onSurface, "Share", colors.onSurface, onShare)
+            if (onDetails != null) OptionSheetRow(Icons.Outlined.Info, colors.onSurface, "Details", colors.onSurface, onDetails)
             if (item.category != MediaCategory.IMAGE) {
                 Row(
                     modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp),
@@ -529,13 +516,15 @@ fun PlayerOptionsSheet(
             ) {
                 GrabbitSwitch(checked = autoScroll, onCheckedChange = onAutoScrollChange, label = "Auto scroll")
             }
-            OptionSheetRow(
-                icon = Icons.Outlined.Delete,
-                iconTint = colors.error,
-                label = if (confirmDelete) "Tap again to delete" else "Delete",
-                textColor = colors.error,
-                onClick = { if (confirmDelete) onDelete() else confirmDelete = true },
-            )
+            if (onDelete != null) {
+                OptionSheetRow(
+                    icon = Icons.Outlined.Delete,
+                    iconTint = colors.error,
+                    label = if (confirmDelete) "Tap again to delete" else "Delete",
+                    textColor = colors.error,
+                    onClick = { if (confirmDelete) onDelete() else confirmDelete = true },
+                )
+            }
         }
     }
 }
@@ -700,15 +689,18 @@ fun MediaDetailsDialog(
                     DetailRow("Length", formatDuration(item.durationSeconds))
                 }
                 DetailRow("Saved", item.dateLabel)
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Source link", style = type.bodySm, color = colors.onSurfaceVariant)
-                    Text(
-                        text = item.sourceUrl,
-                        style = type.bodySm,
-                        color = colors.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                // A saved status did not come from a link
+                if (!item.sourceUrl.startsWith("whatsapp:")) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Source link", style = type.bodySm, color = colors.onSurfaceVariant)
+                        Text(
+                            text = item.sourceUrl,
+                            style = type.bodySm,
+                            color = colors.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(

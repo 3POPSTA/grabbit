@@ -11,6 +11,7 @@ pub mod info;
 pub mod links;
 pub mod models;
 pub mod scraper;
+pub mod statuses;
 
 #[cfg(target_os = "android")]
 mod android;

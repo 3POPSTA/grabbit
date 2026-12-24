@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -57,7 +55,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -78,7 +75,7 @@ import com.grabbit.downloader.data.TransferItem
 import com.grabbit.downloader.data.TransferStatus
 import com.grabbit.downloader.ui.GrabbitUiState
 import com.grabbit.downloader.ui.components.MediaThumbnail
-import com.grabbit.downloader.ui.components.SavedMediaCard
+import com.grabbit.downloader.ui.components.SavedMediaRow
 import com.grabbit.downloader.ui.components.tint
 import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
 
@@ -196,29 +193,15 @@ fun DownloadsScreen(
                             }
                         }
 
-                        // Cards run to the screen edge so it is clear the row scrolls
-                        LazyRow(
-                            modifier = Modifier.layout { measurable, constraints ->
-                                val bleed = horizontalPad.roundToPx() * 2
-                                val placeable = measurable.measure(
-                                    constraints.copy(
-                                        minWidth = constraints.maxWidth + bleed,
-                                        maxWidth = constraints.maxWidth + bleed,
-                                    ),
-                                )
-                                layout(constraints.maxWidth, placeable.height) {
-                                    placeable.place(-bleed / 2, 0)
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            recents.forEach { savedItem ->
+                                key(savedItem.id) {
+                                    SavedMediaRow(
+                                        item = savedItem,
+                                        onClick = { onOpenPlayer(savedItem) },
+                                        onMoreClick = { onOpenOptions(savedItem) },
+                                    )
                                 }
-                            },
-                            contentPadding = PaddingValues(horizontal = horizontalPad),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(recents, key = { it.id }) { savedItem ->
-                                SavedMediaCard(
-                                    item = savedItem,
-                                    onClick = { onOpenPlayer(savedItem) },
-                                    onMoreClick = { onOpenOptions(savedItem) },
-                                )
                             }
                         }
                     }

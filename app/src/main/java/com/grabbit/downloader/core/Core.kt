@@ -33,6 +33,12 @@ object Core {
     external fun updateSettings(settingsJson: String)
     external fun networkChanged()
 
+    /** Statuses in the given folders (one address per line) as JSON. Null when none of them holds statuses. */
+    external fun statuses(trees: String): String?
+
+    /** Copies a status into the library. Returns false when that failed. */
+    external fun saveStatus(uri: String, name: String): Boolean
+
     external fun findLink(text: String): String?
     external fun normalizeLink(text: String): String
     external fun isLink(text: String): Boolean

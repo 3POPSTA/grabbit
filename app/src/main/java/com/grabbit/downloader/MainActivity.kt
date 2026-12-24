@@ -1,9 +1,11 @@
 package com.grabbit.downloader
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Scaffold
@@ -22,8 +25,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.grabbit.downloader.data.MainTab
@@ -38,8 +46,10 @@ import com.grabbit.downloader.ui.components.MediaOptionsBottomSheet
 import com.grabbit.downloader.ui.components.QualityPickerBottomSheet
 import com.grabbit.downloader.ui.components.RenameMediaDialog
 import com.grabbit.downloader.ui.player.ReelsPlayer
+import com.grabbit.downloader.ui.screens.AboutScreen
 import com.grabbit.downloader.ui.screens.DownloadsScreen
 import com.grabbit.downloader.ui.screens.SettingsScreen
+import com.grabbit.downloader.ui.screens.StatusScreen
 import com.grabbit.downloader.ui.screens.VaultScreen
 import com.grabbit.downloader.ui.theme.GrabbitTheme
 import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
@@ -82,6 +92,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshStorageLabel()
+        viewModel.refreshStatuses()
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
@@ -94,6 +105,20 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+private fun GrabbitSnackbar(hostState: SnackbarHostState) {
+    val colors = GrabbitThemeTokens.colors
+    SnackbarHost(hostState = hostState) { data ->
+        Snackbar(
+            snackbarData = data,
+            shape = CircleShape,
+            containerColor = colors.inverseSurface,
+            contentColor = colors.inverseOnSurface,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+    }
+}
+
+@Composable
 private fun GrabbitApp(
     viewModel: GrabbitViewModel,
     onShareItem: (SavedMediaItem) -> Unit,
@@ -102,6 +127,16 @@ private fun GrabbitApp(
     val colors = GrabbitThemeTokens.colors
     val snackbarHostState = remember { SnackbarHostState() }
     val totalQueueCount = uiState.appState.activeTransfers.size
+    val context = LocalContext.current
+    var aboutOpen by rememberSaveable { mutableStateOf(false) }
+    val showAbout = aboutOpen && uiState.selectedTab == MainTab.SETTINGS
+    val selectTab: (MainTab) -> Unit = { tab ->
+        aboutOpen = false
+        viewModel.selectTab(tab)
+    }
+    BackHandler(enabled = showAbout) { aboutOpen = false }
+    val playerItems = uiState.playerItems
+    val playerOpen = uiState.playerItemId != null && playerItems.isNotEmpty()
 
     LaunchedEffect(uiState.toastMessage) {
         val message = uiState.toastMessage ?: return@LaunchedEffect
@@ -116,7 +151,7 @@ private fun GrabbitApp(
             if (useNavRail) {
                 GrabbitNavRail(
                     selectedTab = uiState.selectedTab,
-                    onSelectTab = viewModel::selectTab,
+                    onSelectTab = selectTab,
                     activeCount = totalQueueCount,
                 )
             }
@@ -126,10 +161,18 @@ private fun GrabbitApp(
                 containerColor = colors.surface,
                 topBar = {
                     GrabbitTopBar(
-                        title = if (uiState.selectedTab == MainTab.HOME) "Grabbit" else uiState.selectedTab.label,
+                        title = when {
+                            showAbout -> "About"
+                            uiState.selectedTab == MainTab.HOME -> "Grabbit"
+                            else -> uiState.selectedTab.label
+                        },
+                        onBack = if (showAbout) ({ aboutOpen = false }) else null,
                         showLogo = !useNavRail && uiState.selectedTab == MainTab.HOME,
                         freeStorageText = uiState.freeStorageLabel,
-                        contentMaxWidth = if (uiState.selectedTab == MainTab.DOWNLOADS) 880.dp else 720.dp,
+                        contentMaxWidth = when (uiState.selectedTab) {
+                            MainTab.STATUS, MainTab.DOWNLOADS -> 880.dp
+                            else -> 720.dp
+                        },
                         horizontalPadding = if (useNavRail) 28.dp else 16.dp,
                     )
                 },
@@ -137,22 +180,12 @@ private fun GrabbitApp(
                     if (!useNavRail) {
                         GrabbitBottomNav(
                             selectedTab = uiState.selectedTab,
-                            onSelectTab = viewModel::selectTab,
+                            onSelectTab = selectTab,
                             activeCount = totalQueueCount,
                         )
                     }
                 },
-                snackbarHost = {
-                    SnackbarHost(hostState = snackbarHostState) { data ->
-                        Snackbar(
-                            snackbarData = data,
-                            shape = CircleShape,
-                            containerColor = colors.inverseSurface,
-                            contentColor = colors.inverseOnSurface,
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                        )
-                    }
-                },
+                snackbarHost = { if (!playerOpen) GrabbitSnackbar(snackbarHostState) },
             ) { innerPadding ->
                 Box(
                     modifier = Modifier
@@ -178,6 +211,15 @@ private fun GrabbitApp(
                             onViewAllDownloads = { viewModel.selectTab(MainTab.DOWNLOADS) },
                         )
 
+                        MainTab.STATUS -> StatusScreen(
+                            uiState = uiState,
+                            onFolderChosen = viewModel::onStatusFolderChosen,
+                            onPickerMissing = { viewModel.showMessage("This phone has no folder picker") },
+                            onFilterSelected = viewModel::onStatusFilterSelected,
+                            onOpen = { status -> viewModel.openPlayer(status.source) },
+                            onSave = { status -> viewModel.saveStatus(status.source) },
+                        )
+
                         MainTab.DOWNLOADS -> VaultScreen(
                             uiState = uiState,
                             contentPadding = zeroPadding,
@@ -188,31 +230,51 @@ private fun GrabbitApp(
                             onGoToHome = { viewModel.selectTab(MainTab.HOME) },
                         )
 
-                        MainTab.SETTINGS -> SettingsScreen(
-                            settings = uiState.appState.settings,
-                            contentPadding = zeroPadding,
-                            onUpdateSettings = viewModel::updateSettings,
-                        )
+                        MainTab.SETTINGS -> if (showAbout) {
+                            AboutScreen(
+                                onOpenLink = { url ->
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                        .onFailure { viewModel.showMessage("This phone has no browser") }
+                                },
+                            )
+                        } else {
+                            SettingsScreen(
+                                settings = uiState.appState.settings,
+                                contentPadding = zeroPadding,
+                                onUpdateSettings = viewModel::updateSettings,
+                                onOpenAbout = { aboutOpen = true },
+                            )
+                        }
                     }
                 }
             }
         }
 
         // Full-screen feed for whatever the user opened
-        val playerItems = uiState.playerItems
-        uiState.playerItemId?.takeIf { playerItems.isNotEmpty() }?.let { startId ->
+        uiState.playerItemId?.takeIf { playerOpen }?.let { startId ->
             ReelsPlayer(
                 items = playerItems,
                 startItemId = startId,
                 keepMusicPlaying = uiState.appState.settings.keepMusicPlaying,
                 autoScroll = uiState.appState.settings.autoScroll,
                 detailsOpen = uiState.detailsDialogItemId != null,
+                saveStateOf = { item -> uiState.saveStateOf(item.sourceUrl) },
+                onSave = { item -> viewModel.saveStatus(item.sourceUrl) },
                 onAutoScrollChange = { on -> viewModel.updateSettings { it.copy(autoScroll = on) } },
                 onDismiss = viewModel::closePlayer,
                 onShare = onShareItem,
                 onDetails = { item -> viewModel.openDetailsDialog(item.id) },
                 onDelete = { item -> viewModel.deleteSavedItem(item.id) },
             )
+            // The player covers the normal place for messages
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 64.dp),
+            ) {
+                GrabbitSnackbar(snackbarHostState)
+            }
         }
     }
 

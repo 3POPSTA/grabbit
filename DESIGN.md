@@ -58,7 +58,7 @@ The user's own pictures are the loudest thing on screen. Everything around them 
 
 ## Brand
 
-Grabbit is grab + rabbit. The logo is a rabbit whose nose is a download arrow, one color with the eyes and arrow cut out. It appears on the launcher, notifications, Grab screen title and tablet rail. "Grab" is the word for starting and following a download; errors and settings stay in plain words.
+Grabbit is grab + rabbit. The logo is a rabbit whose nose is a download arrow, one color with the eyes and arrow cut out. It appears on the launcher, notifications, Grab screen title, tablet rail and About page. "Grab" is the word for starting and following a download; errors and settings stay in plain words.
 
 ## Colors
 
@@ -90,11 +90,13 @@ No shadows, card borders or divider lines. Surfaces separate by tone and spacing
 
 - **Save panel:** midnight block with a 64dp link field, an icon-only Paste (becomes Clear) and a 60dp red Grab it.
 - **Grabbing now:** only while downloading. Thumbnail, title, 48dp round Pause/Resume and Cancel, 10dp progress bar, live status line.
-- **Recent grabs:** only when something is saved. A sideways row of 248dp cards with 16:9 pictures; the next card peeks in.
+- **Recent grabs:** only when something is saved. The three newest, in the same rows as Downloads.
 - **Downloads row:** its own card, 128×72dp picture, title, format badge and size, then source and date.
+- **Status tab:** All, Videos and Images pills above 3:4 pictures, newest first, two in a row (four on wide screens). A tap plays the status without saving it; the red arrow on the picture saves it and becomes a check. Before access is given, one button opens the folder picker.
 - **Quality picker:** opens on tap, shows progress until the real qualities are known, then two columns of tiles. Pictures get one column with previews.
-- **Navigation:** three tabs, wash pill on the selected one. The active count appears on Grab only.
-- **Player:** a full-screen vertical feed of the list it was opened from; files shaped like the screen (about 9:16) fill it, anything else is shown whole on black (a centred 9:16 column on wide screens). Back, name, source and the 3 dots sit at the top; only the progress line is at the bottom. Swipe for the next file, tap to pause, hold for 2×, double-tap a side to skip 5 seconds, pinch out to fill or in to see the whole picture. Everything else is in the 3-dots sheet: Share, Details, Speed, Auto scroll, Delete.
+- **Navigation:** four tabs, wash pill on the selected one. The active count appears on Grab only.
+- **About:** opens from the last card in Settings, with a back arrow in the title bar. The 72dp logo, version and maker come first, then one card of links, short privacy and responsible-use notes, and the open-source list.
+- **Player:** a full-screen vertical feed of the list it was opened from; every file is shown whole on black (in a centred 9:16 column on wide screens). Back, name, source and the 3 dots sit at the top; only the progress line is at the bottom. Swipe for the next file, tap to pause, hold for 2×, double-tap a side to skip 5 seconds, pinch out to fill the screen or in to see the whole picture again. Everything else is in the 3-dots sheet: Share, Details, Speed, Auto scroll, Delete. A WhatsApp status also has a red Download pill beside the 3 dots, and its sheet has only Speed and Auto scroll.
 
 ## Do
 

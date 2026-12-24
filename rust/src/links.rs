@@ -228,6 +228,10 @@ pub fn is_image_ext(ext: &str) -> bool {
     is_one_of(ext, IMAGE_EXT)
 }
 
+pub fn is_video_ext(ext: &str) -> bool {
+    is_one_of(ext, VIDEO_EXT)
+}
+
 pub fn is_manifest_ext(ext: &str) -> bool {
     is_one_of(ext, MANIFEST_EXT)
 }

@@ -15,11 +15,15 @@
 
 </div>
 
-| Grab | Downloads | Player | Player menu |
+| Grab | Choose a quality | Status | Status preview |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/home.png" width="190" alt="Grab screen"> | <img src="docs/screenshots/downloads.png" width="190" alt="Downloads screen"> | <img src="docs/screenshots/player.png" width="190" alt="Full-screen player"> | <img src="docs/screenshots/menu.png" width="190" alt="Player menu"> |
+| <img src="docs/screenshots/home.png" width="190" alt="Grab screen with a link box and recent grabs"> | <img src="docs/screenshots/quality.png" width="190" alt="Choosing a quality before downloading"> | <img src="docs/screenshots/status.png" width="190" alt="Status tab with two statuses in each row"> | <img src="docs/screenshots/status-preview.png" width="190" alt="A status playing, with a Download button"> |
 
-<div align="center"><sub>Screenshots are from version 1.0.0, where the Grab tab was called Home.</sub></div>
+| Downloads | Player | Settings | About |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/downloads.png" width="190" alt="Downloads screen"> | <img src="docs/screenshots/player.png" width="190" alt="Full-screen player"> | <img src="docs/screenshots/settings.png" width="190" alt="Settings screen in dark mode"> | <img src="docs/screenshots/about.png" width="190" alt="About screen with the version, links and privacy"> |
+
+<div align="center"><sub>Big Buck Bunny © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. The other pictures were drawn for these screenshots.</sub></div>
 
 ## Features
 
@@ -27,28 +31,31 @@
 - **Quality first:** the real choices for that link are loaded before you pick one, with sizes where the site gives them. Songs can be saved as M4A or MP3.
 - **Download control:** live speed and progress, with pause, resume and cancel.
 - **Scrolling player:** swipe between videos, songs and images. Tap to pause, hold for 2× speed, double-tap a side to skip 5 seconds, or turn on auto scroll.
+- **Whole pictures:** the player shows every video and image in full. Pinch out to fill the screen.
+- **WhatsApp statuses:** the Status tab lists the statuses you have watched, with filters for videos and images. Tap one to play it without saving it, and download only the ones you want to keep. Choose the WhatsApp folder once to give Grabbit access.
 - **Your files:** search, filter, rename, share and delete. On Android 10 and newer, each file is also copied to a Grabbit folder in your phone's Movies, Music or Pictures.
 - **Your look:** light, dark or colours matched to your wallpaper (Android 12+).
-- **No ads and no account.**
+- **No ads, no account and no tracking.** Settings → About Grabbit shows the version, the privacy notes and the licences.
 
 A site can change at any time, so some links may stop working. Private posts and paid content are not supported.
 
 ## Install
 
-You need a phone or tablet with Android 8.0 or newer and an ARM processor, which covers almost all of them.
+You need a phone, tablet or Chromebook with Android 8.0 or newer. ARM processors (almost every phone) and 64-bit Intel or AMD processors are covered.
 
-1. On your phone, download [Grabbit.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit.apk) (71 MB).
+1. On your phone, download [Grabbit.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit.apk) (67 MB).
 2. Open the file. If Android asks, allow your browser to install unknown apps.
 3. Tap **Install**. If you already have Grabbit from this page, it updates and keeps your files.
 
-`Grabbit.apk` works on every supported phone. If you know your processor type, a smaller file does the same:
+`Grabbit.apk` works on every supported device. If you know your processor type, a smaller file does the same:
 
 | File | For | Size |
 |---|---|---|
-| [Grabbit-arm64-v8a.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-arm64-v8a.apk) | Most phones from recent years | 38 MB |
-| [Grabbit-armeabi-v7a.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-armeabi-v7a.apk) | Older 32-bit phones | 36 MB |
+| [Grabbit-arm64-v8a.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-arm64-v8a.apk) | Most phones from recent years | 24 MB |
+| [Grabbit-armeabi-v7a.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-armeabi-v7a.apk) | Older 32-bit phones | 23 MB |
+| [Grabbit-x86_64.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-x86_64.apk) | Chromebooks and emulators with an Intel or AMD processor | 25 MB |
 
-Most of the size is the media tools that Grabbit carries (Python, yt-dlp and FFmpeg). Devices with Intel (x86) processors can use [version 1.0.0](https://github.com/3POPSTA/grabbit/releases/tag/v1.0.0). The [changelog](CHANGELOG.md) lists what is new.
+Most of the size is the media tools that Grabbit carries (Python, yt-dlp and FFmpeg). The few devices with a 32-bit Intel processor can use [version 1.0.0](https://github.com/3POPSTA/grabbit/releases/tag/v1.0.0). The [changelog](CHANGELOG.md) lists what is new.
 
 ## How it works
 
@@ -79,8 +86,10 @@ rust/                      The engine
 │   ├── download.rs        Fetches one file in several parts
 │   ├── extractor.rs       Unpacks, runs and updates yt-dlp and FFmpeg
 │   ├── scraper.rs         Reads media out of ordinary web pages
+│   ├── statuses.rs        Finds WhatsApp statuses
 │   └── android.rs         The bridge to the app
-├── pack/                  Makes the compressed Python, FFmpeg and yt-dlp archive
+├── pack/                  Makes the compressed Python, FFmpeg and yt-dlp archive,
+│                          without the FFmpeg libraries that Grabbit never uses
 └── tests/                 Tests, including downloads from a local server
 app/src/main/java/com/grabbit/downloader/
 ├── MainActivity.kt        The only screen host; receives shared links
@@ -89,7 +98,7 @@ app/src/main/java/com/grabbit/downloader/
 ├── service/               Foreground service for running downloads
 └── ui/
     ├── GrabbitViewModel.kt
-    ├── screens/           Grab, Downloads and Settings
+    ├── screens/           Grab, Status, Downloads, Settings and About
     ├── player/            Full-screen scrolling player
     ├── components/        Quality picker, menus, cards, navigation
     └── theme/             Colours, type and dynamic colour
@@ -122,7 +131,7 @@ cd grabbit
 cargo test --manifest-path rust/Cargo.toml    # test the engine
 ```
 
-The first build downloads yt-dlp, checks it against a fixed checksum, and takes several minutes. It makes one APK for each processor type and a universal one. For an emulator on a computer, add `-Pgrabbit.abis=x86_64`.
+The first build downloads yt-dlp, checks it against a fixed checksum, and takes several minutes. It makes one APK for each processor type and a universal one. To build for one type only, which is faster, add for example `-Pgrabbit.abis=arm64-v8a`.
 
 An APK you build yourself is signed with your own key. Android will not install it over the one from the Releases page, so uninstall that first. Uninstalling also removes the files kept inside Grabbit.
 
@@ -133,6 +142,8 @@ An APK you build yourself is signed with your own key. Android will not install 
 | Internet, network state | Read links, download, and respect "Save on Wi-Fi only" |
 | Notifications | Show progress and tell you when a file is saved |
 | Foreground service, wake lock | Keep downloads and music going in the background |
+
+The Status tab reads only the folder you choose in Android's folder picker.
 
 ## Contributing
 

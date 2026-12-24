@@ -18,7 +18,8 @@ body:
     id: version
     attributes:
       label: Grabbit version
-      placeholder: "1.0.0"
+      description: Shown in Settings under About Grabbit.
+      placeholder: "1.2.0"
     validations:
       required: true
   - type: input

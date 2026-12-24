@@ -3,15 +3,14 @@ package com.grabbit.downloader
 import com.grabbit.downloader.data.MainTab
 import com.grabbit.downloader.data.MediaCategory
 import com.grabbit.downloader.data.PersistedAppState
+import com.grabbit.downloader.data.SaveState
 import com.grabbit.downloader.data.SavedMediaItem
 import com.grabbit.downloader.data.VaultFilter
+import com.grabbit.downloader.data.WhatsAppStatus
 import com.grabbit.downloader.ui.GrabbitUiState
 import org.junit.Test
-import com.grabbit.downloader.ui.player.fillsStage
 import com.grabbit.downloader.ui.player.progressFraction
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class ImageAndPickerLogicTest {
 
@@ -66,18 +65,39 @@ class ImageAndPickerLogicTest {
     }
 
     @Test
-    fun onlyScreenShapedMediaFillsThePlayer() {
-        assertTrue(fillsStage(1080f / 1920f))
-        assertTrue(fillsStage(1080f / 2400f))
-        listOf(1920f / 1080f, 4f / 3f, 1f, 4f / 5f, 0.2f, 0f).forEach { assertFalse(fillsStage(it), "ratio $it") }
-    }
-
-    @Test
     fun progressIsAlwaysAValidFractionEvenWithoutALength() {
         assertEquals(0f, progressFraction(0L, 0L))
         assertEquals(0f, progressFraction(5_000L, 0L))
         assertEquals(0f, progressFraction(5_000L, -1L))
         assertEquals(0.5f, progressFraction(4_000L, 8_000L))
         assertEquals(1f, progressFraction(9_000L, 8_000L))
+    }
+
+    @Test
+    fun statusesPlayWithoutBeingSaved() {
+        fun status(name: String, category: MediaCategory) =
+            WhatsAppStatus(uri = "content://x/$name", name = name, category = category, modifiedMs = 1L, source = "whatsapp:$name")
+        val state = GrabbitUiState(
+            selectedTab = MainTab.STATUS,
+            statuses = listOf(
+                status("a.mp4", MediaCategory.VIDEO),
+                status("b.jpg", MediaCategory.IMAGE),
+                status("c.mp4", MediaCategory.VIDEO),
+            ),
+        )
+        assertEquals(listOf("whatsapp:b.jpg"), state.copy(statusFilter = VaultFilter.IMAGES).queueFor("whatsapp:b.jpg"))
+
+        val videos = state.copy(statusFilter = VaultFilter.VIDEOS)
+        val playing = videos.copy(playerQueue = videos.queueFor("whatsapp:c.mp4"))
+        assertEquals(listOf("content://x/a.mp4", "content://x/c.mp4"), playing.playerItems.map { it.localFilePath })
+        assertEquals(listOf(true, true), playing.playerItems.map { it.isPreview })
+
+        assertEquals(SaveState.NOT_SAVED, playing.saveStateOf("whatsapp:c.mp4"))
+        assertEquals(SaveState.SAVING, playing.copy(savingStatuses = setOf("whatsapp:c.mp4")).saveStateOf("whatsapp:c.mp4"))
+        val copy = playing.playerItems[1].copy(id = "saved", localFilePath = "/vault/c.mp4")
+        val saved = playing.copy(appState = PersistedAppState(savedItems = listOf(copy)))
+        assertEquals(SaveState.SAVED, saved.saveStateOf("whatsapp:c.mp4"))
+        // Saving must not swap the file under the player
+        assertEquals(playing.playerItems, saved.playerItems)
     }
 }

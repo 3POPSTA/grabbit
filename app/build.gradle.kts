@@ -8,8 +8,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-/** Processor types to build for. An emulator on a computer needs `-Pgrabbit.abis=x86_64`. */
-val targetAbis = providers.gradleProperty("grabbit.abis").getOrElse("arm64-v8a,armeabi-v7a").split(',')
+/** Processor types to build for. Naming only one, as in `-Pgrabbit.abis=x86_64`, is much faster. */
+val targetAbis = providers.gradleProperty("grabbit.abis").getOrElse("arm64-v8a,armeabi-v7a,x86_64").split(',')
 
 android {
     namespace = "com.grabbit.downloader"
@@ -20,8 +20,8 @@ android {
         applicationId = "com.grabbit.downloader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -165,6 +165,9 @@ abstract class PackRuntime : DefaultTask() {
     abstract val ytDlpSha256: Property<String>
 
     @get:Internal
+    abstract val ndk: DirectoryProperty
+
+    @get:Internal
     abstract val crate: DirectoryProperty
 
     @get:Internal
@@ -178,6 +181,8 @@ abstract class PackRuntime : DefaultTask() {
 
     @TaskAction
     fun pack() {
+        val clang = ndk.get().asFile.resolve("toolchains/llvm/prebuilt").listFiles()!!.first()
+            .resolve(if (System.getProperty("os.name").startsWith("Windows")) "bin/clang.exe" else "bin/clang")
         val ytDlp = temporaryDir.resolve("yt-dlp-${ytDlpVersion.get()}")
         if (!ytDlp.exists()) {
             val url = "https://github.com/yt-dlp/yt-dlp/releases/download/${ytDlpVersion.get()}/yt-dlp"
@@ -203,7 +208,7 @@ abstract class PackRuntime : DefaultTask() {
                 workingDir = crate.get().asFile
                 commandLine(
                     cargo.get(), "run", "--locked", "--release", "--quiet", "-p", "grabbit_pack", "--features", "tool", "--",
-                    abi, python.path, ffmpeg.path, ytDlp.path, target.resolve("libruntime.so").path,
+                    abi, python.path, ffmpeg.path, ytDlp.path, target.path, clang.path, target.resolve("libruntime.so").path,
                 )
             }
             python.delete()
@@ -238,6 +243,7 @@ val packRuntime by tasks.registering(PackRuntime::class) {
 
 androidComponents {
     buildEngine.configure { ndk = sdkComponents.ndkDirectory }
+    packRuntime.configure { ndk = sdkComponents.ndkDirectory }
     onVariants { variant ->
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildEngine, BuildEngine::output)
         variant.sources.jniLibs?.addGeneratedSourceDirectory(packRuntime, PackRuntime::output)

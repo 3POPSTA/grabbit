@@ -9,6 +9,7 @@ import com.grabbit.downloader.data.MediaCategory
 import com.grabbit.downloader.data.MediaStoreExporter
 import com.grabbit.downloader.data.MediaThumbnailHelper
 import com.grabbit.downloader.data.RenderedPageImageFinder
+import com.grabbit.downloader.data.StatusFolders
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.File
@@ -70,6 +71,10 @@ class CoreHost(
     fun renameInGallery(uri: String, name: String) = MediaStoreExporter.rename(context, uri, name)
 
     fun removeFromGallery(uri: String) = MediaStoreExporter.remove(context, uri)
+
+    fun listFolder(tree: String, folder: String): String? = StatusFolders.list(context, tree, folder)
+
+    fun openDocument(uri: String): Int = StatusFolders.open(context, uri)
 
     fun announceSaved(id: String, title: String, category: String) =
         DownloadNotifier.notifySaved(context, id, title, MediaCategory.valueOf(category))

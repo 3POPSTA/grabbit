@@ -1,4 +1,4 @@
-use grabbit_core::engine::friendly_error;
+use grabbit_core::engine::{drop_half_converted, friendly_error};
 use grabbit_core::extractor::{is_finishing, parse_progress};
 use grabbit_core::http::full_size;
 use grabbit_core::info::{plain_streams, to_analysis, Info};
@@ -276,6 +276,7 @@ fn extractor_output_is_understood() {
     assert_eq!(friendly_error("ERROR: Sign in to confirm"), "Private or login-required link");
     assert_eq!(friendly_error("HTTP Error 404"), "Video unavailable or removed");
     assert_eq!(friendly_error("network connection: dns"), "Network error — tap Resume");
+    assert_eq!(friendly_error("response body closed before all bytes were read"), "Network error — tap Resume");
 }
 
 #[test]
@@ -284,4 +285,22 @@ fn sizes_are_only_shown_when_the_server_gives_them() {
     assert_eq!(full_size(206, Some("bytes 0-0/*"), Some("1")), 0);
     assert_eq!(full_size(206, None, Some("1")), 0);
     assert_eq!(full_size(200, None, Some("99")), 99);
+}
+
+#[test]
+fn a_half_converted_song_is_made_again() {
+    let stage = std::env::temp_dir().join(format!("grabbit-half-{}", std::process::id()));
+    std::fs::create_dir_all(&stage).unwrap();
+    let (source, song) = (stage.join("media.webm"), stage.join("media.mp3"));
+    std::fs::write(&source, "original").unwrap();
+    std::fs::write(&song, "half").unwrap();
+    drop_half_converted(&stage, "mp3");
+    assert!(source.exists() && !song.exists());
+
+    // Without anything to make it from, the file is the download itself
+    std::fs::remove_file(&source).unwrap();
+    std::fs::write(&song, "whole").unwrap();
+    drop_half_converted(&stage, "mp3");
+    assert!(song.exists());
+    std::fs::remove_dir_all(&stage).unwrap();
 }

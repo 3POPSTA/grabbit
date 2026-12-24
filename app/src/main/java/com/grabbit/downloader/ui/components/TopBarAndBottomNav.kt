@@ -26,14 +26,18 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.DonutLarge
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.DonutLarge
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,11 +60,11 @@ import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
 
 /** The rabbit mark on its brand tile. Decorative: the name or the navigation sits right beside it. */
 @Composable
-private fun GrabbitLogo() {
+fun GrabbitLogo(size: Dp = 40.dp) {
     Box(
         modifier = Modifier
-            .size(40.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.3f))
             .background(GrabbitThemeTokens.colors.primary),
         contentAlignment = Alignment.Center,
     ) {
@@ -68,7 +72,7 @@ private fun GrabbitLogo() {
             painter = painterResource(R.drawable.ic_grabbit),
             contentDescription = null,
             tint = GrabbitThemeTokens.colors.onPrimary,
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(size * 0.8f),
         )
     }
 }
@@ -82,6 +86,7 @@ fun GrabbitTopBar(
     showLogo: Boolean = false,
     contentMaxWidth: Dp = Dp.Unspecified,
     horizontalPadding: Dp = 16.dp,
+    onBack: (() -> Unit)? = null,
 ) {
     val colors = GrabbitThemeTokens.colors
     val type = GrabbitThemeTokens.typography
@@ -99,6 +104,11 @@ fun GrabbitTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = colors.onShellSurface)
+            }
+        }
         if (showLogo) GrabbitLogo()
         Text(
             text = title,
@@ -144,7 +154,7 @@ fun GrabbitBottomNav(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -152,11 +162,13 @@ fun GrabbitBottomNav(
                 val isSelected = tab == selectedTab
                 val icon = when (tab) {
                     MainTab.HOME -> if (isSelected) Icons.Filled.Home else Icons.Outlined.Home
+                    MainTab.STATUS -> if (isSelected) Icons.Filled.DonutLarge else Icons.Outlined.DonutLarge
                     MainTab.DOWNLOADS -> if (isSelected) Icons.Filled.Download else Icons.Outlined.Download
                     MainTab.SETTINGS -> if (isSelected) Icons.Filled.Settings else Icons.Outlined.Settings
                 }
                 val badgeCount = when (tab) {
                     MainTab.HOME -> activeCount
+                    MainTab.STATUS -> 0
                     MainTab.DOWNLOADS -> 0
                     MainTab.SETTINGS -> 0
                 }
@@ -264,11 +276,13 @@ fun GrabbitNavRail(
                 val isSelected = tab == selectedTab
                 val icon = when (tab) {
                     MainTab.HOME -> if (isSelected) Icons.Filled.Home else Icons.Outlined.Home
+                    MainTab.STATUS -> if (isSelected) Icons.Filled.DonutLarge else Icons.Outlined.DonutLarge
                     MainTab.DOWNLOADS -> if (isSelected) Icons.Filled.Download else Icons.Outlined.Download
                     MainTab.SETTINGS -> if (isSelected) Icons.Filled.Settings else Icons.Outlined.Settings
                 }
                 val badgeCount = when (tab) {
                     MainTab.HOME -> activeCount
+                    MainTab.STATUS -> 0
                     MainTab.DOWNLOADS -> 0
                     MainTab.SETTINGS -> 0
                 }
