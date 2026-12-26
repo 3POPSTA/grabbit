@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "grabbit_core"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "grabbit_pack",
  "imagesize",
@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "grabbit_pack"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "liblzma",
  "object",

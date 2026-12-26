@@ -62,7 +62,7 @@ From version 1.3.0 on you do this only once: later versions are offered inside t
 |---|---|---|
 | [Grabbit-arm64-v8a.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-arm64-v8a.apk) | Most phones from recent years | 24 MB |
 | [Grabbit-armeabi-v7a.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-armeabi-v7a.apk) | Older 32-bit phones | 23 MB |
-| [Grabbit-x86_64.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-x86_64.apk) | Chromebooks and emulators with an Intel or AMD processor | 25 MB |
+| [Grabbit-x86_64.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-x86_64.apk) | Chromebooks and emulators with an Intel or AMD processor | 26 MB |
 
 Most of the size is the media tools that Grabbit carries (Python, yt-dlp and FFmpeg). The few devices with a 32-bit Intel processor can use [version 1.0.0](https://github.com/3POPSTA/grabbit/releases/tag/v1.0.0). The [changelog](CHANGELOG.md) lists what is new.
 

@@ -20,8 +20,8 @@ android {
         applicationId = "com.grabbit.downloader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.4.0"
 
         // Where the app looks for its own updates. Can point at a local server to try them out.
         val feed = providers.gradleProperty("grabbit.updateFeed")
