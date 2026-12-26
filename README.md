@@ -50,7 +50,7 @@ A site can change at any time, so some links may stop working. Private posts and
 
 You need a phone, tablet or Chromebook with Android 8.0 or newer. ARM processors (almost every phone) and 64-bit Intel or AMD processors are covered.
 
-1. On your phone, download [Grabbit.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit.apk) (67 MB).
+1. On your phone, download [Grabbit.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit.apk) (68 MB).
 2. Open the file. If Android asks, allow your browser to install unknown apps.
 3. Tap **Install**. If you already have Grabbit from this page, it updates and keeps your files.
 
