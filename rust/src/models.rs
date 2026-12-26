@@ -120,9 +120,14 @@ pub struct Transfer {
     pub created_at_ms: i64,
     #[serde(default)]
     pub direct_as_is: bool,
+    /// Which part of a post with several videos this is, counted from 1. 0 when the link is the video itself.
+    #[serde(default)]
+    pub part: usize,
 }
 
 pub const FINISHING: &str = "Finishing up";
+/// Only a few downloads run at the same time; this one starts when another is done.
+pub const QUEUED: &str = "Waiting";
 pub const PREPARING: &str = "Preparing link...";
 pub const STARTING: &str = "Starting download...";
 pub const RETRY_MESSAGE: &str = "Could not save — tap Resume to retry";
@@ -140,6 +145,7 @@ impl Transfer {
             Status::Paused if self.waiting_for_wifi => "Waiting for Wi-Fi".into(),
             Status::Paused => format!("{prefix}Paused ({percent}%)"),
             Status::Failed => self.error_message.clone().unwrap_or_else(|| RETRY_MESSAGE.into()),
+            Status::Active if phase == QUEUED => format!("{prefix}{QUEUED}"),
             Status::Active => {
                 if !phase.trim().is_empty() && percent == 0 {
                     return format!("{prefix}{phase}");
@@ -238,6 +244,11 @@ pub struct Analysis {
     pub audio_options: Vec<QualityOption>,
     pub image_options: Vec<QualityOption>,
     pub error_message: Option<String>,
+    pub part: usize,
+    /// Everything in a post or list with more than one file, each ready to be downloaded on its own.
+    pub items: Vec<Analysis>,
+    /// False when the files came from a web page that may hold more than the user is after.
+    pub is_post: bool,
     /// The type to show first and the choice to preselect per type, worked out for the current settings.
     pub default_category: Option<Category>,
     pub default_video_option: String,
@@ -255,10 +266,11 @@ impl Analysis {
     }
 
     pub fn has_options(&self) -> bool {
-        !(self.video_options.is_empty() && self.audio_options.is_empty() && self.image_options.is_empty())
+        !(self.items.is_empty() && self.video_options.is_empty() && self.audio_options.is_empty() && self.image_options.is_empty())
     }
 
     pub fn with_defaults(mut self, quality: VideoQuality) -> Self {
+        self.items = self.items.into_iter().map(|item| item.with_defaults(quality)).collect();
         let from_link = links::infer_category(&self.resolved_url, "");
         self.default_category = [from_link, Category::Video, Category::Music, Category::Image]
             .into_iter()
@@ -281,6 +293,15 @@ impl Analysis {
         self.default_image_option = self.image_options.first().map(|o| o.id.clone()).unwrap_or_default();
         self
     }
+}
+
+/// One file the user picked.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Choice {
+    pub analysis: Analysis,
+    pub category: Category,
+    pub option_id: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

@@ -2,8 +2,11 @@
 
 use grabbit_core::engine::{Engine, Host, MediaInfo};
 use grabbit_core::extractor::Extractor;
-use grabbit_core::models::Category;
+use grabbit_core::analyzer::Analyzer;
+use grabbit_core::info::Info;
+use grabbit_core::models::{Analysis, Category, Choice};
 use grabbit_core::statuses::Entry;
+use grabbit_core::updates::{is_newer, Updater};
 use serde_json::Value;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -22,10 +25,16 @@ struct Server {
     /// Every answer stops after this many bytes until `cuts` is used up.
     cut_after: usize,
     cuts: AtomicUsize,
+    /// This many downloads are hung up on before anything is sent.
+    hang_ups: AtomicUsize,
     max_connections: usize,
     open: AtomicUsize,
     slow: AtomicBool,
     sent: AtomicUsize,
+    /// The most downloads that were open at the same time.
+    most_open: AtomicUsize,
+    /// What `/feed` answers.
+    feed: Mutex<String>,
 }
 
 fn byte(index: usize) -> u8 {
@@ -77,7 +86,16 @@ impl Server {
                 write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\n\r\n{html}", html.len()).ok()?;
                 continue;
             }
+            if path.starts_with("/feed") {
+                let feed = self.feed.lock().unwrap().clone();
+                write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{feed}", feed.len()).ok()?;
+                continue;
+            }
+            if self.hang_ups.try_update(SeqCst, SeqCst, |left| left.checked_sub(1)).is_ok() {
+                return None;
+            }
             let open = self.open.fetch_add(1, SeqCst) + 1;
+            self.most_open.fetch_max(open, SeqCst);
             let done = self.answer(&mut stream, &path, range, open);
             self.open.fetch_sub(1, SeqCst);
             done?;
@@ -89,7 +107,11 @@ impl Server {
             write!(stream, "HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n").ok()?;
             return Some(());
         }
-        let mime = if path.ends_with(".mp3") { "audio/mpeg" } else { "video/mp4" };
+        let mime = match path.rsplit('.').next() {
+            Some("mp3") => "audio/mpeg",
+            Some("jpg") => "image/jpeg",
+            _ => "video/mp4",
+        };
         let (first, last) = match range.filter(|_| !self.ignore_ranges) {
             Some((first, last)) => (first, last.unwrap_or(self.size - 1).min(self.size - 1)),
             None => (0, self.size - 1),
@@ -301,6 +323,22 @@ fn dropped_connections_are_picked_up_again() {
 }
 
 #[test]
+fn small_files_survive_dropped_connections() {
+    for ignore_ranges in [false, true] {
+        let server = Server { size: 300 << 10, ignore_ranges, cut_after: 100 << 10, hang_ups: 1.into(), ..Server::default() };
+        let server = server.start();
+        let app = App::new(&format!("small-cuts-{ignore_ranges}"));
+        let found = app.engine.analyze(&server.url("photo.jpg"));
+        assert_eq!(found.error_message, None);
+        let category = found.default_category.unwrap();
+        server.hang_ups.store(3, SeqCst);
+        server.cuts.store(2, SeqCst);
+        assert!(app.engine.start_download(&found, category, &found.options_for(category)[0].id));
+        app.check_saved(300 << 10);
+    }
+}
+
+#[test]
 fn servers_that_limit_connections_still_finish() {
     let server = Server { size: 8 * MB, max_connections: 2, ..Server::default() }.start();
     let app = App::new("limited");
@@ -410,6 +448,144 @@ fn equal_titles_get_their_own_files_and_can_be_renamed_and_deleted() {
     app.engine.delete(id);
     assert!(!path.exists());
     assert_eq!(app.state()["savedItems"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn many_downloads_take_turns() {
+    // Small files use one connection each, so open connections count running downloads
+    let server = Server { size: 400_000, slow: true.into(), ..Server::default() }.start();
+    let app = App::new("queue");
+    let choices: Vec<Choice> = (1..=12)
+        .map(|n| {
+            let analysis = app.engine.analyze(&server.url(&format!("clip{n}.mp4")));
+            Choice { analysis, category: Category::Video, option_id: "video_direct".into() }
+        })
+        .collect();
+    server.most_open.store(0, SeqCst);
+    assert!(app.engine.start_downloads(&choices));
+    let state = app.state();
+    let titles: Vec<&str> = state["activeTransfers"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap()).collect();
+    assert_eq!((titles.len(), titles[0], titles[11]), (12, "Clip1", "Clip12"));
+    let last = state["activeTransfers"][11].clone();
+    assert_eq!(last["statusText"], "MP4 • Waiting");
+
+    // One that waits can be paused and removed like any other, and others move up
+    let id = |index: usize| state["activeTransfers"][index]["id"].as_str().unwrap().to_string();
+    app.engine.toggle(&id(10));
+    app.engine.cancel(&id(9));
+    let state = app.wait("ten files", |s| s["savedItems"].as_array().is_some_and(|i| i.len() == 10));
+    assert_eq!(state["activeTransfers"].as_array().unwrap().len(), 1);
+    assert_eq!(app.transfer()["status"], "PAUSED");
+    assert!(server.most_open.load(SeqCst) <= 3, "{} at once", server.most_open.load(SeqCst));
+    app.engine.toggle(&id(10));
+    app.wait("the paused one", |s| s["savedItems"].as_array().is_some_and(|i| i.len() == 11));
+}
+
+#[test]
+fn every_file_of_a_post_can_be_picked() {
+    let server = Server { size: 50_000, ..Server::default() }.start();
+    let app = App::new("post");
+    let analyzer = Analyzer::new(Arc::new(Extractor::new(&app.dir, &app.dir, &app.dir)), app.dir.join("info"));
+    let photo = |n: usize| {
+        let (small, full) = (server.url(&format!("s320x320/{n}.jpg")), server.url(&format!("full{n}.jpg")));
+        format!(r#"{{"id":"{n}","title":"Video by nasa","extractor_key":"Instagram","thumbnail":"{full}","thumbnails":[{{"url":"{small}"}},{{"url":"{full}"}}]}}"#)
+    };
+    let video = format!(
+        r#"{{"id":"v","title":"Video 2","extractor_key":"Instagram","duration":8,"formats":[{{"format_id":"0","url":"{}","ext":"mp4","width":720,"height":1280,"protocol":"https"}}]}}"#,
+        server.url("clip.mp4")
+    );
+    let post = format!(r#"{{"_type":"playlist","title":"Post by nasa","entries":[{},{video},null,{}]}}"#, photo(1), photo(3));
+    let base = Analysis { url: "https://instagram.com/p/a".into(), resolved_url: "https://instagram.com/p/a".into(), ..Analysis::default() };
+    let info_file = app.dir.join("info/x.info.json");
+    let found = analyzer.from_extractor(&base, Info::parse(&post).unwrap(), &info_file).with_defaults(Default::default());
+    assert!(found.is_post && found.video_options.is_empty());
+    let summary: Vec<_> = found.items.iter().map(|i| (i.title.as_str(), i.default_category.unwrap(), i.part)).collect();
+    // The two photos are different files, although this server sends the same bytes for both
+    assert_eq!(
+        summary,
+        [("Post by nasa (1)", Category::Image, 0), ("Post by nasa (2)", Category::Video, 2), ("Post by nasa (3)", Category::Image, 0)]
+    );
+    assert_eq!(found.items[0].thumbnail_url, server.url("s320x320/1.jpg"));
+    assert_eq!(found.items[1].info_json_path, app.dir.join("info/x.info.2.json").to_string_lossy());
+
+    let choose = |item: &Analysis| Choice { analysis: item.clone(), category: Category::Image, option_id: item.default_image_option.clone() };
+    app.engine.start_downloads(&[choose(&found.items[0]), choose(&found.items[2])]);
+    let state = app.wait("two photos", |s| s["savedItems"].as_array().is_some_and(|i| i.len() == 2));
+    let mut names: Vec<_> = state["savedItems"].as_array().unwrap().iter().map(|i| i["mediaStoreUri"].as_str().unwrap().to_string()).collect();
+    names.sort();
+    assert_eq!(names, ["content://Post by nasa (1).jpg#image/jpeg", "content://Post by nasa (3).jpg#image/jpeg"]);
+
+    // One photo is not a post to choose from
+    let single = analyzer.from_extractor(&base, Info::parse(&photo(5)).unwrap(), &info_file);
+    assert_eq!((single.items.len(), single.image_options.len(), single.title.as_str()), (0, 1, "Photo by nasa"));
+
+    // A list names videos that are looked up later
+    let list = r#"{"_type":"playlist","title":"Stories","entries":[
+        {"_type":"url","url":"https://www.youtube.com/watch?v=GvgqDSnpRQM","title":"One","duration":90},
+        {"_type":"url_transparent","url":"https://soundcloud.com/a/b","title":"Two"}]}"#;
+    let list = analyzer.from_extractor(&base, Info::parse(list).unwrap(), &info_file).with_defaults(Default::default());
+    assert_eq!((list.items[0].title.as_str(), list.items[0].default_video_option.as_str()), ("One", "video_1080"));
+    assert_eq!((list.items[1].default_category, list.items[1].platform.as_str()), (Some(Category::Music), "SoundCloud"));
+}
+
+fn release(server: &Server, version: &str, digest: &str) -> String {
+    let asset = |name: &str| format!(r#"{{"name":"{name}","browser_download_url":"{}","size":300000,"digest":"{digest}"}}"#, server.url(name));
+    format!(
+        r#"{{"tag_name":"v{version}","body":"Text\r\n\r\n- A **new** [player](https://a.b)\r\n- Faster","assets":[{},{}]}}"#,
+        asset("Grabbit.apk"),
+        asset("Grabbit-arm64-v8a.apk")
+    )
+}
+
+#[test]
+fn updates_are_found_checked_and_remembered() {
+    let size = 300_000;
+    let server = Server { size, ..Server::default() }.start();
+    let bytes: Vec<u8> = (0..size).map(byte).collect();
+    let sum = format!("sha256:{}", grabbit_core::extractor::sha256(&bytes));
+    let app = App::new("updates");
+    let open = |version: &str| Updater::new(&app.dir, &app.dir.join("cache"), &server.url("feed"), version, "arm64-v8a,armeabi-v7a");
+    let updater = open("1.3.0");
+    assert!(updater.check_due() && updater.available().is_none());
+
+    *server.feed.lock().unwrap() = release(&server, "1.3.0", &sum);
+    assert_eq!(updater.check().unwrap(), None);
+    assert!(!updater.check_due());
+    *server.feed.lock().unwrap() = release(&server, "1.10.0", &sum);
+    let found = updater.check().unwrap().unwrap();
+    assert_eq!((found.version.as_str(), found.postponed), ("1.10.0", false));
+    assert_eq!(found.notes, ["A new player", "Faster"]);
+
+    // "Later" lasts for this version, also after a restart and another check
+    updater.postpone();
+    let updater = open("1.3.0");
+    assert!(updater.available().unwrap().postponed);
+    assert!(updater.check().unwrap().unwrap().postponed);
+    let file = updater.download().unwrap().unwrap();
+    assert_eq!((fs::read(&file).unwrap(), updater.percent()), (bytes, 100));
+    *server.feed.lock().unwrap() = release(&server, "1.11.0", &sum);
+    assert!(!updater.check().unwrap().unwrap().postponed);
+
+    // A failed check keeps what is known
+    *server.feed.lock().unwrap() = "busy".into();
+    assert!(updater.check().is_err() && updater.available().is_some());
+
+    // Once installed there is nothing left of it
+    assert!(open("1.11.0").available().is_none() && !file.exists());
+}
+
+#[test]
+fn damaged_or_unsigned_updates_are_refused() {
+    let server = Server { size: 300_000, ..Server::default() }.start();
+    let app = App::new("bad-updates");
+    let updater = Updater::new(&app.dir, &app.dir.join("cache"), &server.url("feed"), "1.3.0", "x86_64");
+    *server.feed.lock().unwrap() = release(&server, "2.0.0", &format!("sha256:{}", "0".repeat(64)));
+    assert!(updater.check().unwrap().is_some());
+    assert!(updater.download().is_err());
+    assert_eq!(fs::read_dir(app.dir.join("cache/update")).unwrap().count(), 0);
+    *server.feed.lock().unwrap() = release(&server, "2.0.0", "");
+    assert_eq!(updater.check().unwrap(), None);
+    assert!(is_newer("1.10.0", "1.9.2") && is_newer("2", "1.9") && !is_newer("1.3.0", "1.3") && !is_newer("beta", "1.0"));
 }
 
 fn shared_storage(app: &App, files: &[(&str, &[u8])]) {

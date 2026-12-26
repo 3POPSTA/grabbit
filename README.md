@@ -4,7 +4,7 @@
 
 # Grabbit
 
-**Save videos, songs and images from a link, then watch them offline.**
+**Save videos, songs and images from links, then watch them offline.**
 
 [![Build](https://github.com/3POPSTA/grabbit/actions/workflows/build.yml/badge.svg)](https://github.com/3POPSTA/grabbit/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/3POPSTA/grabbit)](https://github.com/3POPSTA/grabbit/releases/latest)
@@ -15,26 +15,33 @@
 
 </div>
 
-| Grab | Choose a quality | Status | Status preview |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/home.png" width="190" alt="Grab screen with a link box and recent grabs"> | <img src="docs/screenshots/quality.png" width="190" alt="Choosing a quality before downloading"> | <img src="docs/screenshots/status.png" width="190" alt="Status tab with two statuses in each row"> | <img src="docs/screenshots/status-preview.png" width="190" alt="A status playing, with a Download button"> |
+| Grab | Choose files | Choose a quality |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/home.png" width="230" alt="Grab screen with a link box and recent grabs"> | <img src="docs/screenshots/files.png" width="230" alt="Twelve pictures found at one link, with three of them ticked"> | <img src="docs/screenshots/quality.png" width="230" alt="Choosing a quality before downloading"> |
 
-| Downloads | Player | Settings | About |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/downloads.png" width="190" alt="Downloads screen"> | <img src="docs/screenshots/player.png" width="190" alt="Full-screen player"> | <img src="docs/screenshots/settings.png" width="190" alt="Settings screen in dark mode"> | <img src="docs/screenshots/about.png" width="190" alt="About screen with the version, links and privacy"> |
+| Status | Status preview | Downloads |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/status.png" width="230" alt="Status tab with two statuses in each row"> | <img src="docs/screenshots/status-preview.png" width="230" alt="A status playing, with a round download button at the bottom right"> | <img src="docs/screenshots/downloads.png" width="230" alt="Downloads screen"> |
+
+| Player | Settings | About |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/player.png" width="230" alt="Full-screen player"> | <img src="docs/screenshots/settings.png" width="230" alt="Settings screen in dark mode"> | <img src="docs/screenshots/about.png" width="230" alt="About screen with the version, links and privacy"> |
 
 <div align="center"><sub>Big Buck Bunny © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. The other pictures were drawn for these screenshots.</sub></div>
 
 ## Features
 
 - **Any link:** paste it, or use Share → Grabbit in another app. It recognises YouTube, Instagram, TikTok, Facebook, X, Pinterest, Reddit, SoundCloud, Vimeo and more, and also looks for media on ordinary web pages.
+- **Several links at once:** paste or share a text with more than one link. Grabbit looks them all up, and you tick what you want.
+- **Every file in a post:** a post with several photos and videos shows them all, so you choose which ones to save.
 - **Quality first:** the real choices for that link are loaded before you pick one, with sizes where the site gives them. Songs can be saved as M4A or MP3.
-- **Download control:** live speed and progress, with pause, resume and cancel.
+- **Download control:** live speed and progress, with pause, resume and cancel. Three downloads run at a time and the rest wait their turn, so the phone stays quick.
 - **Scrolling player:** swipe between videos, songs and images. Tap to pause, hold for 2× speed, double-tap a side to skip 5 seconds, or turn on auto scroll.
 - **Whole pictures:** the player shows every video and image in full. Pinch out to fill the screen.
 - **WhatsApp statuses:** the Status tab lists the statuses you have watched, with filters for videos and images. Tap one to play it without saving it, and download only the ones you want to keep. Choose the WhatsApp folder once to give Grabbit access.
 - **Your files:** search, filter, rename, share and delete. On Android 10 and newer, each file is also copied to a Grabbit folder in your phone's Movies, Music or Pictures.
 - **Your look:** light, dark or colours matched to your wallpaper (Android 12+).
+- **Updates itself:** Grabbit tells you when a new version is out and installs it when you tap Update. Choose Later and it waits in Settings.
 - **No ads, no account and no tracking.** Settings → About Grabbit shows the version, the privacy notes and the licences.
 
 A site can change at any time, so some links may stop working. Private posts and paid content are not supported.
@@ -46,6 +53,8 @@ You need a phone, tablet or Chromebook with Android 8.0 or newer. ARM processors
 1. On your phone, download [Grabbit.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit.apk) (67 MB).
 2. Open the file. If Android asks, allow your browser to install unknown apps.
 3. Tap **Install**. If you already have Grabbit from this page, it updates and keeps your files.
+
+From version 1.3.0 on you do this only once: later versions are offered inside the app. The first time, Android asks you to allow Grabbit to install apps.
 
 `Grabbit.apk` works on every supported device. If you know your processor type, a smaller file does the same:
 
@@ -62,17 +71,19 @@ Most of the size is the media tools that Grabbit carries (Python, yt-dlp and FFm
 ```mermaid
 flowchart LR
     A[Pasted or shared link] --> B[Read the link]
-    B --> C[Show the qualities]
+    B --> C[Show the files or qualities]
     C --> D[Download]
     D --> E[Save the file and its cover]
     E --> F[Downloads list and player]
 ```
 
 1. **Read the link.** The Rust engine asks yt-dlp what the link offers. For ordinary pages it also reads the page itself, and `RenderedPageImageFinder` loads pages that only add their images with JavaScript.
-2. **Choose.** `QualityPickerBottomSheet` shows the results.
+2. **Choose.** `LinkPickerSheet` shows the qualities of one file, or the files of a post or of several links.
 3. **Download.** The engine fetches files in several parts at once when the server allows it. FFmpeg joins picture and sound or converts to MP3, and yt-dlp handles live streams and other special cases. A foreground service keeps downloads running when you leave the app.
 4. **Save.** Files are stored in the app's private folder, and on Android 10+ `MediaStoreExporter` copies them to the shared media folders.
 5. **Play.** `ReelsPlayer` shows everything in one feed, using a single Media3 ExoPlayer.
+
+**Updates.** About once a day the engine asks GitHub for the newest release. When you tap Update, it downloads the APK for your processor and compares it with the checksum GitHub publishes. `AppUpdater` then makes sure it is a newer Grabbit signed with the same key and hands it to Android.
 
 yt-dlp checks for its own updates at most once a day, so fixes for changed sites can arrive without a new version of Grabbit.
 
@@ -83,10 +94,12 @@ rust/                      The engine
 ├── src/
 │   ├── engine.rs          Downloads: start, pause, resume, save, list
 │   ├── analyzer.rs        Finds out what a link offers
+│   ├── posts.rs           Reads photo posts of TikTok, Imgur and Bluesky
 │   ├── download.rs        Fetches one file in several parts
 │   ├── extractor.rs       Unpacks, runs and updates yt-dlp and FFmpeg
 │   ├── scraper.rs         Reads media out of ordinary web pages
 │   ├── statuses.rs        Finds WhatsApp statuses
+│   ├── updates.rs         Finds and fetches new versions of Grabbit
 │   └── android.rs         The bridge to the app
 ├── pack/                  Makes the compressed Python, FFmpeg and yt-dlp archive,
 │                          without the FFmpeg libraries that Grabbit never uses
@@ -94,13 +107,13 @@ rust/                      The engine
 app/src/main/java/com/grabbit/downloader/
 ├── MainActivity.kt        The only screen host; receives shared links
 ├── core/                  The other end of the bridge
-├── data/                  Covers, gallery, sharing, notifications
+├── data/                  Covers, gallery, sharing, notifications, app updates
 ├── service/               Foreground service for running downloads
 └── ui/
     ├── GrabbitViewModel.kt
     ├── screens/           Grab, Status, Downloads, Settings and About
     ├── player/            Full-screen scrolling player
-    ├── components/        Quality picker, menus, cards, navigation
+    ├── components/        Link picker, update sheet, menus, cards, navigation
     └── theme/             Colours, type and dynamic colour
 app/src/test/              Unit tests for the screens
 ```
@@ -131,9 +144,9 @@ cd grabbit
 cargo test --manifest-path rust/Cargo.toml    # test the engine
 ```
 
-The first build downloads yt-dlp, checks it against a fixed checksum, and takes several minutes. It makes one APK for each processor type and a universal one. To build for one type only, which is faster, add for example `-Pgrabbit.abis=arm64-v8a`.
+The first build downloads yt-dlp, checks it against a fixed checksum, and takes several minutes. It makes one APK for each processor type and a universal one. To build for one type only, which is faster, add for example `-Pgrabbit.abis=arm64-v8a`. To try updates against a server of your own, add `-Pgrabbit.updateFeed=<address>`.
 
-An APK you build yourself is signed with your own key. Android will not install it over the one from the Releases page, so uninstall that first. Uninstalling also removes the files kept inside Grabbit.
+An APK you build yourself is signed with your own key. Android will not install it over the one from the Releases page, so uninstall that first. For the same reason it cannot update itself from there. Uninstalling also removes the files kept inside Grabbit.
 
 ## Permissions
 
@@ -142,6 +155,7 @@ An APK you build yourself is signed with your own key. Android will not install 
 | Internet, network state | Read links, download, and respect "Save on Wi-Fi only" |
 | Notifications | Show progress and tell you when a file is saved |
 | Foreground service, wake lock | Keep downloads and music going in the background |
+| Install and update apps | Install new versions of Grabbit when you tap Update; nothing else is ever installed |
 
 The Status tab reads only the folder you choose in Android's folder picker.
 

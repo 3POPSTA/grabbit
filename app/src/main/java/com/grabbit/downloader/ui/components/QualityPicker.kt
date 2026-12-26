@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,13 +27,10 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,9 +48,9 @@ import com.grabbit.downloader.data.MediaCategory
 import com.grabbit.downloader.data.QualityOption
 import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The qualities of one file. */
 @Composable
-fun QualityPickerBottomSheet(
+internal fun QualityPicker(
     model: LinkAnalysisUiModel,
     selectedCategory: MediaCategory,
     selectedOptionId: String?,
@@ -64,154 +62,150 @@ fun QualityPickerBottomSheet(
 ) {
     val colors = GrabbitThemeTokens.colors
     val type = GrabbitThemeTokens.typography
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val options = model.optionsFor(selectedCategory)
     val selectedOption = options.firstOrNull { it.id == selectedOptionId }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = colors.surfaceContainerLowest,
-        contentColor = colors.onSurface,
-        tonalElevation = 0.dp,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SheetSystemBars()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // The media type is unknown until the lookup finishes, so no icon before then
-                if (model.availableCategories.isNotEmpty()) MediaThumbnail(
-                    id = "preview_${model.url.hashCode()}",
-                    title = model.title,
-                    category = selectedCategory,
-                    localFilePath = "",
-                    thumbnailPath = "",
-                    thumbnailUrl = model.thumbnailUrl,
-                    sourceUrl = model.resolvedUrl,
-                    size = 72.dp,
-                    width = 128.dp,
-                    height = 72.dp,
-                    cornerRadius = 16.dp,
-                    iconSize = 28.dp,
-                    fallbackIconTint = selectedCategory.tint,
-                    durationText = if (model.durationSeconds > 0) formatDuration(model.durationSeconds) else "",
-                    showCategoryBadge = false,
-                )
+            // The media type is unknown until the lookup finishes, so no icon before then
+            if (model.availableCategories.isNotEmpty()) MediaThumbnail(
+                id = "preview_${model.url.hashCode()}",
+                title = model.title,
+                category = selectedCategory,
+                localFilePath = "",
+                thumbnailPath = "",
+                thumbnailUrl = model.thumbnailUrl,
+                sourceUrl = model.resolvedUrl,
+                size = 72.dp,
+                width = 128.dp,
+                height = 72.dp,
+                cornerRadius = 16.dp,
+                iconSize = 28.dp,
+                fallbackIconTint = selectedCategory.tint,
+                durationText = if (model.durationSeconds > 0) formatDuration(model.durationSeconds) else "",
+                showCategoryBadge = false,
+            )
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = if (model.isInspecting || model.errorMessage != null) model.url else model.title,
+                    style = type.titleMd,
+                    color = colors.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (model.platform.isNotBlank() && model.platform != "Web") {
                     Text(
-                        text = if (model.isInspecting || model.errorMessage != null) model.url else model.title,
-                        style = type.titleMd,
-                        color = colors.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        text = model.platform,
+                        style = type.bodySm,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
                     )
-                    if (model.platform.isNotBlank() && model.platform != "Web") {
-                        Text(
-                            text = model.platform,
-                            style = type.bodySm,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
+                }
+            }
+
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = "Close quality picker",
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        when {
+            model.isInspecting -> LinearProgressIndicator(
+                color = colors.primary,
+                trackColor = colors.surfaceContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 24.dp)
+                    .height(8.dp)
+                    .clip(CircleShape)
+                    .semantics { contentDescription = "Finding qualities" },
+            )
+
+            model.errorMessage != null -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(text = model.errorMessage, style = type.bodyMd, color = colors.onSurface)
+                SheetButton(label = "Try again", icon = Icons.Outlined.Refresh, onClick = onRetry)
+            }
+
+            else -> {
+                val categories = model.availableCategories
+                if (categories.size > 1) {
+                    PillRow {
+                        categories.forEach { category ->
+                            CategoryTogglePill(
+                                label = category.pickerLabel,
+                                icon = category.icon,
+                                selected = selectedCategory == category,
+                                onClick = { onCategorySelected(category) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                // Pictures need a preview each; qualities read faster as two columns of tiles
+                val showPreviews = selectedCategory == MediaCategory.IMAGE && options.size > 1
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(if (showPreviews || options.size == 1) 1 else 2),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(options, key = { it.id }) { option ->
+                        QualityOptionTile(
+                            option = option,
+                            showPreview = showPreviews,
+                            selected = option.id == selectedOption?.id,
+                            onClick = { onOptionSelected(option.id) },
                         )
                     }
                 }
 
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Close quality picker",
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            when {
-                model.isInspecting -> LinearProgressIndicator(
-                    color = colors.primary,
-                    trackColor = colors.surfaceContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 24.dp)
-                        .height(8.dp)
-                        .clip(CircleShape)
-                        .semantics { contentDescription = "Finding qualities" },
+                SheetButton(
+                    label = "Download",
+                    icon = Icons.Outlined.Download,
+                    onClick = onConfirmDownload,
+                    enabled = selectedOption != null,
                 )
-
-                model.errorMessage != null -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(text = model.errorMessage, style = type.bodyMd, color = colors.onSurface)
-                    SheetButton(label = "Try again", icon = Icons.Outlined.Refresh, onClick = onRetry)
-                }
-
-                else -> {
-                    val categories = model.availableCategories
-                    if (categories.size > 1) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(colors.surfaceContainer)
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            categories.forEach { category ->
-                                CategoryTogglePill(
-                                    label = category.pickerLabel,
-                                    icon = category.icon,
-                                    selected = selectedCategory == category,
-                                    onClick = { onCategorySelected(category) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                        }
-                    }
-
-                    // Pictures need a preview each; qualities read faster as two columns of tiles
-                    val showPreviews = selectedCategory == MediaCategory.IMAGE && options.size > 1
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(if (showPreviews || options.size == 1) 1 else 2),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 320.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(options, key = { it.id }) { option ->
-                            QualityOptionTile(
-                                option = option,
-                                showPreview = showPreviews,
-                                selected = option.id == selectedOption?.id,
-                                onClick = { onOptionSelected(option.id) },
-                            )
-                        }
-                    }
-
-                    SheetButton(
-                        label = "Download",
-                        icon = Icons.Outlined.Download,
-                        onClick = onConfirmDownload,
-                        enabled = selectedOption != null,
-                    )
-                }
             }
-            Spacer(modifier = Modifier.height(4.dp))
         }
+        Spacer(modifier = Modifier.height(4.dp))
     }
+}
+
+/** Holds a few [CategoryTogglePill]s side by side. */
+@Composable
+internal fun PillRow(content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(GrabbitThemeTokens.colors.surfaceContainer)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        content = content,
+    )
 }
 
 private val MediaCategory.pickerLabel: String
@@ -222,7 +216,7 @@ private val MediaCategory.pickerLabel: String
     }
 
 @Composable
-private fun SheetButton(
+internal fun SheetButton(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
@@ -249,7 +243,7 @@ private fun SheetButton(
 }
 
 @Composable
-private fun CategoryTogglePill(
+internal fun CategoryTogglePill(
     label: String,
     icon: ImageVector,
     selected: Boolean,

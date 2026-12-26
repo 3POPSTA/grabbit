@@ -12,6 +12,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -22,14 +23,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,8 +45,6 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Forward5
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Replay5
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -79,6 +76,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -387,9 +385,6 @@ fun ReelsPlayer(
                         )
                     }
                 }
-                if (currentItem?.isPreview == true) {
-                    SaveButton(state = saveStateOf(currentItem), onClick = { onSave(currentItem) })
-                }
                 IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
@@ -399,6 +394,19 @@ fun ReelsPlayer(
                     )
                 }
             }
+        }
+
+        // A status that is only being watched can be kept
+        AnimatedVisibility(
+            visible = !holding && currentItem?.isPreview == true,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 16.dp, bottom = 112.dp),
+        ) {
+            currentItem?.let { SaveButton(state = saveStateOf(it), onClick = { onSave(it) }) }
         }
     }
 
@@ -442,35 +450,27 @@ private fun SavedMediaItem.playableUri(): Uri? =
 /** Keeps a copy of the status on screen. */
 @Composable
 private fun SaveButton(state: SaveState, onClick: () -> Unit) {
-    val saved = state == SaveState.SAVED
-    val label = when (state) {
-        SaveState.NOT_SAVED -> "Download"
-        SaveState.SAVING -> "Saving"
-        SaveState.SAVED -> "Saved"
-    }
-    Button(
-        onClick = onClick,
-        enabled = state == SaveState.NOT_SAVED,
-        shape = CircleShape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = DarkGrabbitPalette.primary,
-            contentColor = DarkGrabbitPalette.onPrimary,
-            disabledContainerColor = DarkGrabbitPalette.surfaceContainerHigh,
-            disabledContentColor = Color.White,
-        ),
-        contentPadding = PaddingValues(horizontal = 14.dp),
-        modifier = Modifier.heightIn(min = 40.dp),
+    val canSave = state == SaveState.NOT_SAVED
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(if (canSave) DarkGrabbitPalette.primary else DarkGrabbitPalette.surfaceContainerHigh)
+            .clickable(enabled = canSave, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        if (state == SaveState.SAVING) {
-            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-        } else {
-            Icon(
-                imageVector = if (saved) Icons.Outlined.Check else Icons.Outlined.Download,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
+        when (state) {
+            SaveState.NOT_SAVED ->
+                Icon(Icons.Outlined.Download, "Download", tint = DarkGrabbitPalette.onPrimary, modifier = Modifier.size(28.dp))
+            SaveState.SAVING -> CircularProgressIndicator(
+                color = Color.White,
+                strokeWidth = 2.5.dp,
+                modifier = Modifier
+                    .size(26.dp)
+                    .semantics { contentDescription = "Saving" },
             )
+            SaveState.SAVED -> Icon(Icons.Outlined.Check, "Saved", tint = Color.White, modifier = Modifier.size(28.dp))
         }
-        Text(label, style = GrabbitThemeTokens.typography.labelSm, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
     }
 }
 

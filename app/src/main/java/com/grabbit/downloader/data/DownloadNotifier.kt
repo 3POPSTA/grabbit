@@ -33,6 +33,18 @@ object DownloadNotifier {
     }
 
     fun notifySaved(context: Context, id: String, title: String, category: MediaCategory) {
+        val contentText = when (category) {
+            MediaCategory.MUSIC -> "\"${title}\" (song) is ready to play offline."
+            MediaCategory.VIDEO -> "\"${title}\" (video) is ready to play offline."
+            MediaCategory.IMAGE -> "\"${title}\" (image) is saved."
+        }
+        notify(context, id.hashCode(), "Grabbed!", contentText)
+    }
+
+    fun notifyUpdated(context: Context, version: String) =
+        notify(context, "updated".hashCode(), "Grabbit is up to date", "Version $version is installed. Tap to open.")
+
+    private fun notify(context: Context, id: Int, title: String, text: String) {
         ensureChannel(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -47,27 +59,22 @@ object DownloadNotifier {
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
-            id.hashCode(),
+            id,
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val contentText = when (category) {
-            MediaCategory.MUSIC -> "\"${title}\" (song) is ready to play offline."
-            MediaCategory.VIDEO -> "\"${title}\" (video) is ready to play offline."
-            MediaCategory.IMAGE -> "\"${title}\" (image) is saved."
-        }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_grabbit)
-            .setContentTitle("Grabbed!")
-            .setContentText(contentText)
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
 
         runCatching {
-            NotificationManagerCompat.from(context).notify(id.hashCode(), notification)
+            NotificationManagerCompat.from(context).notify(id, notification)
         }
     }
 }

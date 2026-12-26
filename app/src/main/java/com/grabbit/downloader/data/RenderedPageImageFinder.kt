@@ -11,6 +11,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
@@ -38,10 +40,19 @@ object RenderedPageImageFinder {
         if(q&&a&&a.href.indexOf(q+'/')<0)return;
         if(u&&u.indexOf('http')===0&&i.naturalWidth>=200&&i.naturalHeight>=200){
         o.push({u:u,w:i.naturalWidth,h:i.naturalHeight});}});
-        return {t:document.title,i:o};})()"""
+        return {t:document.title,i:o,e:/^platform\.twitter\.com$/.test(location.hostname)&&!!document.querySelector('article')};})()"""
+
+    /** A post on X that is on screen but shows no picture yet. After a few looks it is taken to have none. */
+    private const val EMPTY_POST = "\"e\":true"
+    private const val EMPTY_POLLS = 6
+
+    // Each page takes a lot of memory, so links that need one take turns
+    private val turn = Semaphore(1)
 
     /** Returns what the page reported, for the engine to read. */
-    suspend fun find(context: Context, url: String): String? = withContext(Dispatchers.Main) {
+    suspend fun find(context: Context, url: String): String? = turn.withPermit { render(context, url) }
+
+    private suspend fun render(context: Context, url: String): String? = withContext(Dispatchers.Main) {
         var webView: WebView? = null
         var latest: String? = null
         try {
@@ -49,12 +60,16 @@ object RenderedPageImageFinder {
             view.loadUrl(url)
             withTimeoutOrNull(TIMEOUT_MS) {
                 var unchangedPolls = 0
+                var emptyPolls = 0
                 var latestImages = ""
                 while (unchangedPolls < STABLE_POLLS) {
                     delay(POLL_MS)
                     val page = view.evaluate(COLLECT_IMAGES_JS) ?: continue
                     val images = Core.renderedImages(page)
-                    if (images.isEmpty()) continue
+                    if (images.isEmpty()) {
+                        if (EMPTY_POST in page && ++emptyPolls >= EMPTY_POLLS) break
+                        continue
+                    }
                     unchangedPolls = if (images == latestImages) unchangedPolls + 1 else 0
                     latestImages = images
                     latest = page

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.grabbit.downloader.data.AppSettings
+import com.grabbit.downloader.data.AppUpdate
 import com.grabbit.downloader.data.VideoQuality
 import com.grabbit.downloader.ui.components.GrabbitSwitch
 import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
@@ -63,6 +65,8 @@ fun SettingsScreen(
     contentPadding: PaddingValues,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onOpenAbout: () -> Unit,
+    update: AppUpdate?,
+    onOpenUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = GrabbitThemeTokens.colors
@@ -97,6 +101,42 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
+            if (update != null) {
+                item(key = "update") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 72.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(colors.primaryContainer)
+                            .clickable(role = Role.Button, onClick = onOpenUpdate)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.SystemUpdate,
+                            contentDescription = null,
+                            tint = colors.onPrimaryContainer,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        Text(
+                            text = "Update to ${update.version}",
+                            style = type.titleMd,
+                            color = colors.onPrimaryContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(update.sizeLabel, style = type.bodySm, color = colors.onPrimaryContainer)
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colors.onPrimaryContainer,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
+
             item(key = "saving_playback") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(

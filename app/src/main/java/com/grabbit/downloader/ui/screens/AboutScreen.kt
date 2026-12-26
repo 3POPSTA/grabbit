@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,7 +55,7 @@ private val Included = listOf(
 
 /** Version, links, privacy and licences. Opened from Settings. */
 @Composable
-fun AboutScreen(onOpenLink: (String) -> Unit, modifier: Modifier = Modifier) {
+fun AboutScreen(onOpenLink: (String) -> Unit, onCheckForUpdate: () -> Unit, modifier: Modifier = Modifier) {
     val colors = GrabbitThemeTokens.colors
     val type = GrabbitThemeTokens.typography
     val version = appVersion()
@@ -92,6 +93,7 @@ fun AboutScreen(onOpenLink: (String) -> Unit, modifier: Modifier = Modifier) {
             }
             item(key = "links") {
                 AboutCard {
+                    AboutRow("Check for updates", Icons.Outlined.SystemUpdate, onClick = onCheckForUpdate)
                     LinkRow("What's new", Icons.Outlined.NewReleases) { onOpenLink("$PROJECT/releases") }
                     LinkRow("Report a problem", Icons.Outlined.BugReport) { onOpenLink("$PROJECT/issues/new/choose") }
                     LinkRow("Source code", Icons.Outlined.Code) { onOpenLink(PROJECT) }
@@ -102,7 +104,7 @@ fun AboutScreen(onOpenLink: (String) -> Unit, modifier: Modifier = Modifier) {
                 AboutSection("Privacy") {
                     Paragraph("Grabbit has no account, no ads, no tracking and no server of its own.")
                     Paragraph(
-                        "It connects to the sites you save from, and to GitHub about once a day to keep links working.",
+                        "It connects to the sites you save from, and to GitHub about once a day to keep links working and to look for a new version.",
                     )
                     Paragraph("The Status tab can only read the WhatsApp folder you choose.")
                 }
@@ -173,14 +175,24 @@ private fun Paragraph(text: String) {
 }
 
 @Composable
-private fun LinkRow(title: String, icon: ImageVector?, detail: String = "", onClick: () -> Unit) {
+private fun LinkRow(title: String, icon: ImageVector?, detail: String = "", onClick: () -> Unit) =
+    AboutRow(title, icon, detail, opensBrowser = true, onClick)
+
+@Composable
+private fun AboutRow(
+    title: String,
+    icon: ImageVector?,
+    detail: String = "",
+    opensBrowser: Boolean = false,
+    onClick: () -> Unit,
+) {
     val colors = GrabbitThemeTokens.colors
     val type = GrabbitThemeTokens.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .clickable(onClickLabel = "Open in browser", role = Role.Button, onClick = onClick)
+            .clickable(onClickLabel = if (opensBrowser) "Open in browser" else null, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -188,11 +200,13 @@ private fun LinkRow(title: String, icon: ImageVector?, detail: String = "", onCl
         if (icon != null) SettingIcon(icon)
         Text(title, style = type.titleMd, color = colors.onSurface, modifier = Modifier.weight(1f))
         if (detail.isNotEmpty()) Text(detail, style = type.bodySm, color = colors.onSurfaceVariant)
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-            contentDescription = null,
-            tint = colors.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
+        if (opensBrowser) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }

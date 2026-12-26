@@ -2,6 +2,7 @@
 
 use crate::links::{self, is_http};
 use crate::models::{Analysis, AudioFormat, Category, QualityOption};
+use crate::regex;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -22,6 +23,8 @@ pub struct Info {
     pub thumbnails: Option<Vec<Thumb>>,
     pub formats: Option<Vec<Info>>,
     pub entries: Option<Vec<Option<Info>>>,
+    #[serde(rename = "_type", deserialize_with = "text")]
+    pub kind: String,
     #[serde(deserialize_with = "text")]
     pub format_id: String,
     #[serde(deserialize_with = "text")]
@@ -83,6 +86,31 @@ impl Info {
         serde_json::from_str(raw).ok()
     }
 
+    /// The videos and photos of a post or list, with their place in it counted from 1.
+    pub fn parts(&self) -> Vec<(usize, &Info)> {
+        let entries = self.entries.as_deref().unwrap_or(&[]);
+        entries.iter().enumerate().filter_map(|(index, entry)| Some((index + 1, entry.as_ref()?))).collect()
+    }
+
+    /// Takes one part out of a post. The item itself when it has no such part.
+    pub fn into_part(mut self, part: usize) -> Info {
+        let entry = part.checked_sub(1).and_then(|index| self.entries.as_mut()?.get_mut(index)?.take());
+        entry.unwrap_or(self)
+    }
+
+    /// Only an address so far: a list names its videos without looking each of them up.
+    pub fn is_link(&self) -> bool {
+        self.kind.starts_with("url") && is_http(&self.url)
+    }
+
+    /// Lists on YouTube keep a place for videos that were removed or made private.
+    pub fn is_gone(&self) -> bool {
+        let title = self.title.trim();
+        links::platform(&self.url) == "YouTube"
+            && self.duration <= 0.0
+            && (title.is_empty() || matches!(title, "[Private video]" | "[Deleted video]"))
+    }
+
     /// A playlist's first entry, or the item itself.
     pub fn primary(&self) -> &Info {
         if self.formats.as_ref().is_some_and(|f| !f.is_empty()) {
@@ -95,7 +123,7 @@ impl Info {
     fn streams(&self) -> &[Info] {
         match &self.formats {
             Some(formats) if !formats.is_empty() => formats,
-            _ if !self.url.is_empty() => std::slice::from_ref(self),
+            _ if !self.url.is_empty() && !self.is_link() => std::slice::from_ref(self),
             _ => &[],
         }
     }
@@ -128,6 +156,18 @@ impl Info {
             return self.thumbnail.trim().to_string();
         }
         list.iter().rev().map(|t| t.url.trim()).find(|u| is_http(u)).unwrap_or("").to_string()
+    }
+
+    /// Large enough for a tile, and much smaller than the photo itself where the site offers that.
+    fn small_thumbnail(&self) -> String {
+        let width = |t: &Thumb| {
+            // Instagram only writes the size inside the address
+            let named = || regex!(r"[_/]s(\d{3,4})x\d{3,4}").captures(&t.url).and_then(|c| c[1].parse().ok()).unwrap_or(0.0);
+            if t.width > 0.0 { t.width } else { named() }
+        };
+        let list = self.thumbnails.as_deref().unwrap_or(&[]);
+        let fitting = list.iter().filter(|t| is_http(t.url.trim()) && width(t) >= 320.0);
+        fitting.min_by(|a, b| width(a).total_cmp(&width(b))).map(|t| t.url.trim().to_string()).unwrap_or_else(|| self.best_thumbnail())
     }
 
     /// Lower for formats that would need converting to play everywhere.
@@ -273,6 +313,42 @@ pub fn to_analysis(original_url: &str, resolved_url: &str, root: &Info, info_pat
         video_options,
         audio_options: if has_audio { audio_options(audio_bytes) } else { Vec::new() },
         image_options,
+        ..Analysis::default()
+    }
+}
+
+/// The photo of a post the extractor describes without any stream. Instagram gives its photos this way.
+pub fn photo(entry: &Info) -> Option<(String, String)> {
+    let full = entry.best_thumbnail();
+    (entry.extractor_key == "Instagram" && entry.streams().is_empty() && !full.is_empty()).then(|| (full, entry.small_thumbnail()))
+}
+
+/// A video of a post, with the choices the site offers for it.
+pub fn part_analysis(base: &Analysis, entry: &Info, info_path: &str) -> Analysis {
+    Analysis { thumbnail_url: entry.small_thumbnail(), ..to_analysis(&base.url, &base.resolved_url, entry, info_path) }
+}
+
+/// An entry of a list that is looked up when its download starts.
+pub fn link_analysis(entry: &Info) -> Analysis {
+    let url = entry.url.trim().to_string();
+    let is_audio = links::infer_category(&url, "") == Category::Music;
+    let title = Some(entry.title.trim()).filter(|t| !t.is_empty()).map(str::to_string);
+    // Which sizes there are is not known yet; the best one within the limit is taken
+    let video = |limit: i32| {
+        let mut option = QualityOption::new(format!("video_{limit}"), format!("Up to {limit}p"), Category::Video);
+        option.short_badge = format!("Up to {limit}p");
+        option.max_short_side = Some(limit);
+        option
+    };
+    Analysis {
+        resolved_url: url.clone(),
+        title: title.unwrap_or_else(|| links::friendly_title(&url, "", None)),
+        platform: links::platform(&url).to_string(),
+        thumbnail_url: Some(entry.small_thumbnail()).filter(|t| !t.is_empty()).unwrap_or_else(|| links::quick_thumbnail(&url)),
+        duration_seconds: entry.duration.max(0.0) as i32,
+        video_options: if is_audio { Vec::new() } else { vec![video(1080), video(480)] },
+        audio_options: audio_options(0),
+        url,
         ..Analysis::default()
     }
 }

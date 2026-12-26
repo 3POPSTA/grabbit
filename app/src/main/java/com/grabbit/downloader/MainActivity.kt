@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,8 +44,9 @@ import com.grabbit.downloader.ui.components.GrabbitNavRail
 import com.grabbit.downloader.ui.components.GrabbitTopBar
 import com.grabbit.downloader.ui.components.MediaDetailsDialog
 import com.grabbit.downloader.ui.components.MediaOptionsBottomSheet
-import com.grabbit.downloader.ui.components.QualityPickerBottomSheet
+import com.grabbit.downloader.ui.components.LinkPickerSheet
 import com.grabbit.downloader.ui.components.RenameMediaDialog
+import com.grabbit.downloader.ui.components.UpdateSheet
 import com.grabbit.downloader.ui.player.ReelsPlayer
 import com.grabbit.downloader.ui.screens.AboutScreen
 import com.grabbit.downloader.ui.screens.DownloadsScreen
@@ -53,6 +55,7 @@ import com.grabbit.downloader.ui.screens.StatusScreen
 import com.grabbit.downloader.ui.screens.VaultScreen
 import com.grabbit.downloader.ui.theme.GrabbitTheme
 import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -93,6 +96,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         viewModel.refreshStorageLabel()
         viewModel.refreshStatuses()
+        (application as GrabbitApplication).updater.checkIfDue()
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
@@ -128,6 +132,10 @@ private fun GrabbitApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val totalQueueCount = uiState.appState.activeTransfers.size
     val context = LocalContext.current
+    val updater = remember { (context.applicationContext as GrabbitApplication).updater }
+    val updateState by updater.state.collectAsStateWithLifecycle()
+    var updateOpen by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
     val showAbout = aboutOpen && uiState.selectedTab == MainTab.SETTINGS
     val selectTab: (MainTab) -> Unit = { tab ->
@@ -153,6 +161,7 @@ private fun GrabbitApp(
                     selectedTab = uiState.selectedTab,
                     onSelectTab = selectTab,
                     activeCount = totalQueueCount,
+                    updateAvailable = updateState.available != null,
                 )
             }
 
@@ -182,6 +191,7 @@ private fun GrabbitApp(
                             selectedTab = uiState.selectedTab,
                             onSelectTab = selectTab,
                             activeCount = totalQueueCount,
+                            updateAvailable = updateState.available != null,
                         )
                     }
                 },
@@ -236,6 +246,16 @@ private fun GrabbitApp(
                                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                                         .onFailure { viewModel.showMessage("This phone has no browser") }
                                 },
+                                onCheckForUpdate = {
+                                    scope.launch {
+                                        val asked = updater.checkNow()
+                                        when {
+                                            updater.state.value.available != null -> updateOpen = true
+                                            asked -> viewModel.showMessage("You have the newest version")
+                                            else -> viewModel.showMessage("Could not check. Try again later")
+                                        }
+                                    }
+                                },
                             )
                         } else {
                             SettingsScreen(
@@ -243,6 +263,8 @@ private fun GrabbitApp(
                                 contentPadding = zeroPadding,
                                 onUpdateSettings = viewModel::updateSettings,
                                 onOpenAbout = { aboutOpen = true },
+                                update = updateState.available,
+                                onOpenUpdate = { updateOpen = true },
                             )
                         }
                     }
@@ -271,7 +293,7 @@ private fun GrabbitApp(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 64.dp),
+                    .padding(bottom = 44.dp),
             ) {
                 GrabbitSnackbar(snackbarHostState)
             }
@@ -311,17 +333,35 @@ private fun GrabbitApp(
         )
     }
 
-    // Quality Picker Bottom Sheet (triggered on Save Now)
-    uiState.qualitySheetModel?.let { analysisModel ->
-        QualityPickerBottomSheet(
-            model = analysisModel,
+    // Choosing what to download from new links
+    uiState.picks?.let { picks ->
+        LinkPickerSheet(
+            picks = picks,
             selectedCategory = uiState.qualitySheetCategory,
             selectedOptionId = uiState.selectedQualityOptionId,
             onCategorySelected = viewModel::selectQualitySheetCategory,
             onOptionSelected = viewModel::selectQualityOption,
-            onConfirmDownload = viewModel::confirmQualityDownload,
-            onRetry = viewModel::retryQualityLookup,
-            onDismiss = viewModel::dismissQualitySheet,
+            onConfirmDownload = viewModel::confirmDownload,
+            onPicksChange = viewModel::updatePicks,
+            onRetry = viewModel::retryLookup,
+            onDismiss = viewModel::dismissPicks,
+        )
+    }
+
+    // A new version announces itself once, when nothing else is open; after "Later" it waits in Settings
+    val update = updateState.available
+    val announce = update != null && !update.postponed && uiState.picks == null && !playerOpen
+    if (update != null && (updateOpen || announce)) {
+        UpdateSheet(
+            update = update,
+            state = updateState,
+            mayInstall = updater::mayInstall,
+            onInstall = updater::install,
+            onStop = updater::cancelDownload,
+            onLater = {
+                updateOpen = false
+                updater.postpone()
+            },
         )
     }
 }

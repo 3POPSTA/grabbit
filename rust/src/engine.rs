@@ -1,15 +1,15 @@
 //! Owns the list of downloads and saved files, and runs every download from start to finish.
 
-use crate::analyzer::Analyzer;
+use crate::analyzer::{part_file, Analyzer};
 use crate::cancel::Cancel;
 use crate::download::{self, Outcome, Progress};
 use crate::extractor::{self, Extractor, Failure};
 use crate::info::{self, Info};
 use crate::models::*;
 use crate::statuses::{self, Entry};
-use crate::{clock, links, scraper};
+use crate::{clock, http, links, scraper};
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -19,6 +19,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 const PERSIST_EVERY: Duration = Duration::from_millis(2500);
 const SHOW_EVERY: Duration = Duration::from_millis(120);
+/// Each one already uses several connections. More at once would only slow each other down and fill the memory.
+const DOWNLOADS_AT_ONCE: usize = 3;
 const INFO_IS_FRESH: Duration = Duration::from_secs(10 * 60);
 const NOT_FOUND: &str = "No media file was saved from this link";
 
@@ -52,6 +54,13 @@ pub struct MediaInfo {
     pub title: Option<String>,
 }
 
+/// Downloads take turns in the order they were started.
+#[derive(Default)]
+struct Queue {
+    waiting: VecDeque<String>,
+    running: usize,
+}
+
 struct Job {
     cancel: Cancel,
     finished: Arc<(Mutex<bool>, Condvar)>,
@@ -68,6 +77,7 @@ pub struct Engine {
     screen: Mutex<()>,
     disk: Mutex<()>,
     jobs: Mutex<HashMap<String, Job>>,
+    queue: Mutex<Queue>,
 }
 
 /// One run of one download. Changes nothing once it was paused, cancelled or replaced.
@@ -122,6 +132,7 @@ impl Engine {
             screen: Mutex::new(()),
             disk: Mutex::new(()),
             jobs: Mutex::default(),
+            queue: Mutex::default(),
         });
         engine.change(|_| ());
         engine
@@ -172,6 +183,10 @@ impl Engine {
         found.with_defaults(quality)
     }
 
+    pub fn keep_lookups(&self, urls: &[&str]) {
+        self.analyzer.keep_only(urls);
+    }
+
     /// Gets the programs ready ahead of the first link, and checks once a day for a newer extractor.
     pub fn prepare_in_background(&self) {
         let _ = self.extractor.warm_up();
@@ -190,7 +205,29 @@ impl Engine {
 
     /// Returns false when the download waits for Wi-Fi.
     pub fn start_download(self: &Arc<Self>, analysis: &Analysis, category: Category, option_id: &str) -> bool {
-        let Some(option) = analysis.options_for(category).iter().find(|o| o.id == option_id) else { return true };
+        self.start_downloads(&[Choice { analysis: analysis.clone(), category, option_id: option_id.into() }])
+    }
+
+    /// Starts everything the user picked. They are saved in the given order, and listed with the first on top.
+    pub fn start_downloads(self: &Arc<Self>, choices: &[Choice]) -> bool {
+        let waiting = self.must_wait_for_wifi();
+        let transfers: Vec<Transfer> = choices.iter().filter_map(|choice| self.transfer_for(choice, waiting)).collect();
+        if transfers.is_empty() {
+            return true;
+        }
+        let ids: Vec<String> = transfers.iter().map(|t| t.id.clone()).collect();
+        self.change(|state| {
+            state.active_transfers.splice(0..0, transfers);
+        });
+        if !waiting {
+            self.launch(ids);
+        }
+        !waiting
+    }
+
+    fn transfer_for(&self, choice: &Choice, waiting: bool) -> Option<Transfer> {
+        let Choice { analysis, category, option_id } = choice;
+        let option = analysis.options_for(*category).iter().find(|o| o.id == *option_id)?;
         let requested = links::normalize(&analysis.url);
         let source = if analysis.resolved_url.trim().is_empty() { &requested } else { &analysis.resolved_url };
         let has_page_media = !analysis.scraped_media_url.trim().is_empty();
@@ -204,8 +241,7 @@ impl Engine {
         } else {
             String::new()
         };
-        let waiting = self.must_wait_for_wifi();
-        let transfer = Transfer {
+        Some(Transfer {
             id: new_id(),
             title: if analysis.title.trim().is_empty() {
                 links::friendly_title(source, "", None)
@@ -252,13 +288,8 @@ impl Engine {
             created_at_ms: clock::now_ms(),
             direct_as_is: picked || option.category == Category::Image,
             direct_media_url: direct,
-        };
-        let id = transfer.id.clone();
-        self.change(|state| state.active_transfers.insert(0, transfer));
-        if !waiting {
-            self.launch(&id);
-        }
-        !waiting
+            part: analysis.part,
+        })
     }
 
     fn must_wait_for_wifi(&self) -> bool {
@@ -286,7 +317,7 @@ impl Engine {
             t.status_phase = (!waiting && t.progress_percent == 0).then(|| PREPARING.into());
         });
         if !waiting {
-            self.launch(id);
+            self.launch(vec![id.to_string()]);
         }
         !waiting
     }
@@ -332,7 +363,7 @@ impl Engine {
                 })
                 .collect()
         });
-        resumed.iter().for_each(|id| self.launch(id));
+        self.launch(resumed);
     }
 
     pub fn network_changed(self: &Arc<Self>) {
@@ -439,7 +470,7 @@ impl Engine {
             if io::copy(&mut from, &mut fs::File::create(&file)?)? == 0 {
                 return Err(io::ErrorKind::UnexpectedEof.into());
             }
-            self.shelve(&id, &file, &ext, category, title, 0, &source, "WhatsApp", String::new())
+            self.shelve(&id, &file, &ext, category, title, false, 0, &source, "WhatsApp", String::new())
         };
         let saved = copy();
         let _ = fs::remove_dir_all(&stage);
@@ -457,6 +488,7 @@ impl Engine {
         ext: &str,
         category: Category,
         title: &str,
+        is_final_title: bool,
         duration: i32,
         source: &str,
         platform: &str,
@@ -467,7 +499,7 @@ impl Engine {
         let staged = stage.join(format!("finished.{ext}"));
         fs::rename(file, &staged)?;
         let media = self.host.inspect(&staged);
-        let title = media.title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| title.to_string());
+        let title = media.title.filter(|t| !is_final_title && !t.trim().is_empty()).unwrap_or_else(|| title.to_string());
         let saved = self.claim_vault_file(&title, ext)?;
         if let Err(error) = fs::rename(&staged, &saved) {
             let _ = fs::remove_file(&saved);
@@ -520,12 +552,47 @@ impl Engine {
     }
 
     fn stop_job(&self, id: &str) {
+        self.queue.lock().unwrap().waiting.retain(|waiting| waiting != id);
         if let Some(job) = self.jobs.lock().unwrap().get(id) {
             job.cancel.set();
         }
     }
 
-    fn launch(self: &Arc<Self>, id: &str) {
+    /// Runs these downloads as soon as it is their turn.
+    fn launch(self: &Arc<Self>, ids: Vec<String>) {
+        {
+            let mut queue = self.queue.lock().unwrap();
+            queue.waiting.retain(|waiting| !ids.contains(waiting));
+            queue.waiting.extend(ids);
+        }
+        self.start_waiting();
+        if self.queue.lock().unwrap().waiting.is_empty() {
+            return;
+        }
+        self.change(|state| {
+            let queue = self.queue.lock().unwrap();
+            for transfer in state.active_transfers.iter_mut().filter(|t| t.status == Status::Active) {
+                if queue.waiting.contains(&transfer.id) {
+                    transfer.status_phase = Some(QUEUED.into());
+                }
+            }
+        });
+    }
+
+    fn start_waiting(self: &Arc<Self>) {
+        loop {
+            let mut queue = self.queue.lock().unwrap();
+            if queue.running >= DOWNLOADS_AT_ONCE {
+                return;
+            }
+            let Some(next) = queue.waiting.pop_front() else { return };
+            queue.running += 1;
+            drop(queue);
+            self.run_job(&next);
+        }
+    }
+
+    fn run_job(self: &Arc<Self>, id: &str) {
         let job = Job { cancel: Cancel::default(), finished: Arc::default() };
         let (cancel, finished) = (job.cancel.clone(), job.finished.clone());
         let previous = self.jobs.lock().unwrap().insert(id.to_string(), job);
@@ -557,6 +624,8 @@ impl Engine {
             drop(jobs);
             *finished.0.lock().unwrap() = true;
             finished.1.notify_all();
+            engine.queue.lock().unwrap().running -= 1;
+            engine.start_waiting();
         });
     }
 }
@@ -750,6 +819,7 @@ impl Run<'_> {
         let mut title = item.title.clone();
         let mut duration = 0;
         let mut info_file = None;
+        let mut chosen = self.with(|_| ());
         if item.extraction_url.is_empty() {
             let known = PathBuf::from(&item.info_json_path);
             let known_info = is_fresh(&known).then(|| fs::read_to_string(&known).ok()).flatten().and_then(|raw| Info::parse(&raw));
@@ -758,9 +828,10 @@ impl Run<'_> {
                 None => {
                     let path = self.engine.analyzer.info_file(target);
                     let root = self.engine.analyzer.describe(target, &path, &self.cancel)?;
-                    (path, root)
+                    (part_file(&path, item.part), root.into_part(item.part))
                 }
             };
+            chosen = self.with_best_format(&root);
             let found = root.primary();
             duration = found.duration as i32;
             if item.quality_label.trim().is_empty() && !found.title.trim().is_empty() {
@@ -768,18 +839,18 @@ impl Run<'_> {
                 self.edit(true, |t| t.title = title.clone())?;
             }
             // The extractor is told about the streams that are already here, and only joins or converts them
-            self.fetch_streams(&root)?;
+            chosen.fetch_streams(&root)?;
             info_file = Some(path);
         }
         if item.category == Category::Music {
             drop_half_converted(&self.stage, item.audio_format.ext());
         }
-        let result = self.run_extractor(target, info_file.as_deref());
+        let result = chosen.run_extractor(target, info_file.as_deref());
         let result = match result {
             Err(Failure::Failed(_)) if info_file.is_some() => {
                 // Addresses in the stored description may have expired: ask again, once
                 clear(&self.stage);
-                self.run_extractor(target, None)
+                chosen.run_extractor(target, None)
             }
             other => other,
         };
@@ -790,6 +861,22 @@ impl Run<'_> {
             _ => "mp4".into(),
         });
         self.finish(&file, &ext, item.category, &title, duration)
+    }
+
+    /// A video from a list was picked before anything was known about its streams. Now the best one can be named.
+    fn with_best_format(&self, root: &Info) -> Self {
+        let item = &self.item;
+        if item.category != Category::Video || item.format_id.is_some() || item.max_short_side.is_none() {
+            return self.with(|_| ());
+        }
+        let options = info::to_analysis(&item.source_url, &item.source_url, root, "").video_options;
+        let best = options.iter().find(|o| o.max_short_side <= item.max_short_side).or(options.last()).cloned();
+        let Some(best) = best else { return self.with(|_| ()) };
+        let _ = self.edit(false, |t| t.quality_label = best.short_badge.clone());
+        self.with(|t| {
+            t.format_id = best.format_id;
+            t.has_audio_track = best.has_audio_track;
+        })
     }
 
     /// Fetches the chosen streams over several connections. Anything unusual is left to the extractor.
@@ -867,7 +954,7 @@ impl Run<'_> {
         for outcome in outcomes {
             match outcome {
                 // The connection dropped: what is here stays, and resuming goes on from there
-                Err(error) if is_network(&error) && (moved.load(Ordering::Relaxed) || !self.engine.host.is_online()) => {
+                Err(error) if http::is_network(&error) && (moved.load(Ordering::Relaxed) || !self.engine.host.is_online()) => {
                     return Err(error.into());
                 }
                 Err(error) if error.kind() == io::ErrorKind::StorageFull => return Err(error.into()),
@@ -960,6 +1047,9 @@ impl Run<'_> {
             add("-f", links::video_selector(item.max_short_side, item.format_id.as_deref(), item.has_audio_track));
             add("--merge-output-format", "mp4".into());
         }
+        if info_file.is_none() && item.part > 0 {
+            args.extend(["--playlist-items".into(), item.part.to_string()]);
+        }
         match info_file {
             Some(path) => args.extend(["--load-info-json".into(), path.to_string_lossy().into_owned()]),
             None => args.push(target.to_string()),
@@ -982,7 +1072,10 @@ impl Run<'_> {
             .map_or(self.item.thumbnail_url.clone(), |t| t.thumbnail_url.clone());
         let source = &self.item.source_url;
         let platform = links::platform(source);
-        let item = engine.shelve(&self.item.id, file, ext, category, title, duration, source, platform, thumbnail_url)?;
+        // The files of a post all carry the same title inside; ours tells them apart
+        let is_final_title = self.item.part > 0;
+        let item =
+            engine.shelve(&self.item.id, file, ext, category, title, is_final_title, duration, source, platform, thumbnail_url)?;
         let title = item.title.clone();
         let mut state = engine.lock();
         let Some(index) = state.active_transfers.iter().position(|t| t.id == item.id) else {
@@ -1070,18 +1163,12 @@ fn finished_file(stage: &Path, except: Option<&Path>) -> Option<PathBuf> {
         .map(|(_, path)| path)
 }
 
-fn is_network(error: &io::Error) -> bool {
-    use io::ErrorKind::*;
-    matches!(
-        error.kind(),
-        NotConnected | TimedOut | WouldBlock | UnexpectedEof | ConnectionReset | ConnectionAborted | ConnectionRefused | BrokenPipe
-    )
-}
-
 pub fn friendly_error(raw: &str) -> String {
     let message = raw.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|word| message.contains(word));
-    if has(&["private", "login", "sign in", "cookies"]) {
+    if has(&["not a bot", "too many requests", "error 429"]) {
+        "The site is busy — try again later"
+    } else if has(&["private", "login", "sign in", "cookies"]) {
         "Private or login-required link"
     } else if has(&["unavailable", "not available", "removed", "404"]) {
         "Video unavailable or removed"

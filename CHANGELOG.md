@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.3.0 (2026-12-26)
+
+### Added
+
+- Posts with several photos and videos show every file, and you choose which ones to download. Playlists list their first 100 items.
+- Several links at once: paste or share a text with more than one link, tick what you want and download it together.
+- Grabbit updates itself. It looks for a new version about once a day, checks the download and installs it when you tap Update. After Later, the update waits in Settings with a badge on the tab.
+- Photo posts from TikTok (with their sound), Bluesky and Imgur albums.
+
+### Changed
+
+- The download button for a WhatsApp status is a round icon above the progress bar instead of a pill at the top.
+- Three downloads run at the same time and the rest wait their turn.
+- Posts on X that hold both videos and photos now offer both.
+
+### Fixed
+
+- When Instagram, TikTok, YouTube or Bluesky could not be read, the app offered the cover picture as if it were the post. It now tries once more, then says what went wrong.
+- A YouTube link that is refused fails much sooner.
+- Closing a link stops looking it up at once, so it no longer holds up the next one.
+- Photos and other small files carry on after a dropped connection, as large files already did.
+
 ## 1.2.0 (2026-12-24)
 
 ### Added

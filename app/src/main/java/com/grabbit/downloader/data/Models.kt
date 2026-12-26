@@ -82,6 +82,10 @@ data class LinkAnalysisUiModel(
     val audioOptions: List<QualityOption> = emptyList(),
     val imageOptions: List<QualityOption> = emptyList(),
     val errorMessage: String? = null,
+    val part: Int = 0,
+    /** The files of a post or list with more than one. */
+    val items: List<LinkAnalysisUiModel> = emptyList(),
+    val isPost: Boolean = false,
     val defaultCategory: MediaCategory? = null,
     val defaultVideoOption: String = "",
     val defaultAudioOption: String = "",

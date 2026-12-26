@@ -3,7 +3,10 @@
 use crate::links::USER_AGENT;
 use std::io::{self, Read};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// How long a failed connection may have taken and still be tried a second time.
+const QUICK_FAILURE: Duration = Duration::from_secs(3);
 
 pub struct Response {
     /// Address after redirects.
@@ -28,7 +31,16 @@ fn agent() -> &'static ureq::Agent {
 }
 
 fn send(request: ureq::Request) -> io::Result<Response> {
-    match request.call() {
+    let started = Instant::now();
+    let mut result = request.clone().call();
+    if let Err(ureq::Error::Transport(error)) = &result {
+        // One hang-up says little about a site. A name that is not found means there is no internet.
+        if matches!(error.kind(), ureq::ErrorKind::Io | ureq::ErrorKind::ConnectionFailed) && started.elapsed() < QUICK_FAILURE {
+            std::thread::sleep(Duration::from_millis(300));
+            result = request.call();
+        }
+    }
+    match result {
         Ok(inner) | Err(ureq::Error::Status(_, inner)) => {
             Ok(Response { url: inner.get_url().to_string(), status: inner.status(), inner })
         }
@@ -36,6 +48,15 @@ fn send(request: ureq::Request) -> io::Result<Response> {
             Err(io::Error::new(io::ErrorKind::NotConnected, format!("network connection: {error}")))
         }
     }
+}
+
+/// Whether the connection failed, and not the server or the disk.
+pub fn is_network(error: &io::Error) -> bool {
+    use io::ErrorKind::*;
+    matches!(
+        error.kind(),
+        NotConnected | TimedOut | WouldBlock | UnexpectedEof | ConnectionReset | ConnectionAborted | ConnectionRefused | BrokenPipe
+    )
 }
 
 /// Fetches raw bytes. `range` is (first byte, optional last byte).

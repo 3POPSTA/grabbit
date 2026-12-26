@@ -2,11 +2,12 @@
 
 use crate::engine::{Engine, Host, MediaInfo};
 use crate::extractor::Extractor;
-use crate::models::{Analysis, Category, Settings};
+use crate::models::{Category, Choice, Settings};
 use crate::statuses::Entry;
+use crate::updates::Updater;
 use crate::{analyzer, http, links, scraper};
 use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JString, JValue};
-use jni::sys::{jboolean, jbyteArray, jstring};
+use jni::sys::{jboolean, jbyteArray, jint, jstring};
 use jni::{JNIEnv, JavaVM};
 use std::fs::File;
 use std::os::fd::FromRawFd;
@@ -18,6 +19,7 @@ use std::sync::{Arc, OnceLock};
 const MAX_THUMBNAIL_BYTES: usize = 8 << 20;
 
 static ENGINE: OnceLock<Arc<Engine>> = OnceLock::new();
+static UPDATER: OnceLock<Updater> = OnceLock::new();
 
 struct AndroidHost {
     vm: JavaVM,
@@ -187,6 +189,7 @@ fn give(env: &JNIEnv, text: Option<String>) -> jstring {
 macro_rules! export {
     ($name:ident ($env:ident $(, $arg:ident)*) -> $ret:ty, $fallback:expr, $body:block) => {
         #[no_mangle]
+        #[allow(unused_mut)] // exports without arguments have nothing to read
         pub extern "system" fn $name<'l>(mut $env: JNIEnv<'l>, _class: JClass<'l> $(, $arg: JString<'l>)*) -> $ret {
             guard($fallback, move || {
                 $(let $arg = read(&mut $env, &$arg);)*
@@ -230,10 +233,10 @@ export!(Java_com_grabbit_downloader_core_Core_analyze(env, url) -> jstring, null
     give(&env, ENGINE.get().and_then(|engine| serde_json::to_string(&engine.analyze(&url)).ok()))
 });
 
-export!(Java_com_grabbit_downloader_core_Core_download(env, analysis, category, option) -> jboolean, 1, {
+export!(Java_com_grabbit_downloader_core_Core_download(env, choices) -> jboolean, 1, {
     let _ = &env;
-    match (ENGINE.get(), serde_json::from_str::<Analysis>(&analysis)) {
-        (Some(engine), Ok(analysis)) => engine.start_download(&analysis, category_from(&category), &option) as jboolean,
+    match (ENGINE.get(), serde_json::from_str::<Vec<Choice>>(&choices)) {
+        (Some(engine), Ok(choices)) => engine.start_downloads(&choices) as jboolean,
         _ => 1,
     }
 });
@@ -265,6 +268,8 @@ macro_rules! action {
 }
 
 action!(Java_com_grabbit_downloader_core_Core_pauseAll(engine) engine.pause_all());
+action!(Java_com_grabbit_downloader_core_Core_keepLookups(engine, urls)
+    engine.keep_lookups(&urls.lines().collect::<Vec<_>>()));
 action!(Java_com_grabbit_downloader_core_Core_networkChanged(engine) engine.network_changed());
 action!(Java_com_grabbit_downloader_core_Core_cancel(engine, id) engine.cancel(&id));
 action!(Java_com_grabbit_downloader_core_Core_delete(engine, id) engine.delete(&id));
@@ -274,6 +279,50 @@ action!(Java_com_grabbit_downloader_core_Core_updateSettings(engine, settings)
 
 export!(Java_com_grabbit_downloader_core_Core_findLink(env, text) -> jstring, null_mut(), {
     give(&env, links::extract_url(&text))
+});
+
+export!(Java_com_grabbit_downloader_core_Core_findLinks(env, text) -> jstring, null_mut(), {
+    give(&env, Some(links::extract_urls(&text).join("\n")))
+});
+
+export!(Java_com_grabbit_downloader_core_Core_startUpdates(env, files, cache, feed, version, abis) -> (), (), {
+    let _ = &env;
+    UPDATER.get_or_init(|| Updater::new(Path::new(&files), Path::new(&cache), &feed, &version, &abis));
+});
+
+export!(Java_com_grabbit_downloader_core_Core_updateDue(_env) -> jboolean, 0, {
+    UPDATER.get().is_some_and(Updater::check_due) as jboolean
+});
+
+export!(Java_com_grabbit_downloader_core_Core_checkForUpdate(_env) -> jboolean, 0, {
+    UPDATER.get().is_some_and(|updater| updater.check().is_ok()) as jboolean
+});
+
+export!(Java_com_grabbit_downloader_core_Core_availableUpdate(env) -> jstring, null_mut(), {
+    let update = UPDATER.get().and_then(Updater::available);
+    give(&env, update.and_then(|update| serde_json::to_string(&update).ok()))
+});
+
+export!(Java_com_grabbit_downloader_core_Core_postponeUpdate(_env) -> (), (), {
+    if let Some(updater) = UPDATER.get() {
+        updater.postpone();
+    }
+});
+
+export!(Java_com_grabbit_downloader_core_Core_downloadUpdate(env) -> jstring, null_mut(), {
+    let path = UPDATER.get().and_then(|updater| updater.download().ok());
+    // Empty when the user stopped it, null when it failed
+    give(&env, path.map(|path| path.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()))
+});
+
+export!(Java_com_grabbit_downloader_core_Core_updatePercent(_env) -> jint, 0, {
+    UPDATER.get().map_or(0, Updater::percent)
+});
+
+export!(Java_com_grabbit_downloader_core_Core_cancelUpdate(_env) -> (), (), {
+    if let Some(updater) = UPDATER.get() {
+        updater.cancel();
+    }
 });
 
 export!(Java_com_grabbit_downloader_core_Core_normalizeLink(env, text) -> jstring, null_mut(), {

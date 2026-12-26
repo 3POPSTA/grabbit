@@ -18,6 +18,9 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(150);
 const SAVE_MAP_EVERY: Duration = Duration::from_millis(1000);
 const SPEED_WINDOW: Duration = Duration::from_millis(600);
 const TRIES_PER_SEGMENT: usize = 4;
+const TRIES: usize = 4;
+/// A failure that took longer than this was a wait that ran out. Waiting again would only hold up the queue.
+const QUICK_FAILURE: Duration = Duration::from_secs(5);
 
 pub struct Request<'a> {
     pub url: &'a str,
@@ -57,7 +60,7 @@ pub fn download(request: &Request, cancel: &Cancel, on_progress: OnProgress) -> 
     } else {
         request.referer
     };
-    let probe = http::get_with(request.url, referer, Some((0, Some(0))), request.headers)?;
+    let probe = keep_trying(request, cancel, || http::get_with(request.url, referer, Some((0, Some(0))), request.headers))?;
     let mime = probe.content_type();
     if is_page_or_playlist(&mime) {
         return Ok(Outcome::NotAFile);
@@ -94,7 +97,31 @@ pub fn download(request: &Request, cancel: &Cancel, on_progress: OnProgress) -> 
         let _ = fs::remove_file(request.target);
         let _ = fs::remove_file(&map_path);
     }
-    single_stream(request, referer, cancel, on_progress)
+    keep_trying(request, cancel, || single_stream(request, referer, cancel, on_progress))
+}
+
+/// Repeats what a dropped connection interrupted. Tries count only while the file does not grow.
+fn keep_trying<T>(request: &Request, cancel: &Cancel, step: impl Fn() -> io::Result<T>) -> io::Result<T> {
+    let size = || fs::metadata(request.target).map(|m| m.len()).unwrap_or(0);
+    let (mut tries, mut best) = (0, size());
+    loop {
+        let started = Instant::now();
+        let error = match step() {
+            Err(error) if http::is_network(&error) && !cancel.is_set() => error,
+            other => return other,
+        };
+        let now = size();
+        if now > best {
+            (tries, best) = (0, now);
+        } else if started.elapsed() > QUICK_FAILURE {
+            return Err(error);
+        }
+        tries += 1;
+        if tries >= TRIES {
+            return Err(error);
+        }
+        cancel.sleep(Duration::from_millis(300 * tries as u64));
+    }
 }
 
 fn map_path(target: &Path) -> PathBuf {

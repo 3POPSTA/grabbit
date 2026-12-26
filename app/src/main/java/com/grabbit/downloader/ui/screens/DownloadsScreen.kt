@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -132,7 +133,7 @@ fun DownloadsScreen(
                 top = contentPadding.calculateTopPadding() + 4.dp,
                 bottom = contentPadding.calculateBottomPadding() + 24.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "save_card") {
                 SaveLinkCard(
@@ -153,19 +154,15 @@ fun DownloadsScreen(
 
             // Only present while something is downloading
             if (uiState.appState.activeTransfers.isNotEmpty()) {
-                item(key = "saving_now_section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionTitle("Grabbing now")
-                        uiState.appState.activeTransfers.forEach { transfer ->
-                            key(transfer.id) {
-                                TransferCard(
-                                    item = transfer,
-                                    onTogglePauseResume = { onTogglePauseResume(transfer.id) },
-                                    onCancel = { onCancelTransfer(transfer.id) },
-                                )
-                            }
-                        }
-                    }
+                item(key = "saving_now_title") {
+                    SectionTitle("Grabbing now", Modifier.padding(top = 16.dp))
+                }
+                items(uiState.appState.activeTransfers, key = { it.id }, contentType = { "transfer" }) { transfer ->
+                    TransferCard(
+                        item = transfer,
+                        onTogglePauseResume = { onTogglePauseResume(transfer.id) },
+                        onCancel = { onCancelTransfer(transfer.id) },
+                    )
                 }
             }
 
@@ -173,7 +170,7 @@ fun DownloadsScreen(
             val recents = uiState.recentSavedItems
             if (recents.isNotEmpty()) {
                 item(key = "recently_saved_section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -212,12 +209,12 @@ fun DownloadsScreen(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = GrabbitThemeTokens.typography.headlineMd,
         color = GrabbitThemeTokens.colors.onSurface,
-        modifier = Modifier.semantics { heading() },
+        modifier = modifier.semantics { heading() },
     )
 }
 
@@ -265,7 +262,7 @@ private fun SaveLinkCard(
             Box(modifier = Modifier.weight(1f)) {
                 if (urlInput.isEmpty()) {
                     Text(
-                        text = "Paste a link",
+                        text = "Paste one or more links",
                         style = type.bodyMd,
                         color = colors.onHeroFieldMuted,
                         maxLines = 1,

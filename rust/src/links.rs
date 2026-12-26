@@ -56,6 +56,7 @@ const PLATFORMS: &[(&str, &str)] = &[
     ("vk.com", "VK"),
     ("vkvideo.ru", "VK"),
     ("snapchat.com", "Snapchat"),
+    ("bsky.app", "Bluesky"),
 ];
 
 const SHORT_HOSTS: &[&str] = &[
@@ -84,8 +85,44 @@ fn host_of(url: &str) -> String {
 }
 
 pub fn extract_url(text: &str) -> Option<String> {
-    let found = regex!(r#"(?i)https?://[^\s<>"']+"#).find(text.trim())?.as_str();
-    Some(found.trim_end_matches(['.', ',', ';', '!', ')', ']']).to_string())
+    extract_urls(text).into_iter().next()
+}
+
+/// Every link in a text, each once, in the order they appear. Links pasted right after each other are told apart.
+pub fn extract_urls(text: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for run in regex!(r#"(?i)https?://[^\s<>"']+"#).find_iter(text) {
+        let run = run.as_str();
+        let mut starts: Vec<usize> = regex!(r"(?i)https?://").find_iter(run).map(|m| m.start()).collect();
+        starts.retain(|at| *at == 0 || !is_nested(&run[..*at], &run[*at..]));
+        starts.push(run.len());
+        for part in starts.windows(2) {
+            let url = run[part[0]..part[1]].trim_end_matches(['.', ',', ';', '!', ')', ']', '|']).to_string();
+            if has_host(&url) && !found.contains(&url) {
+                found.push(url);
+            }
+        }
+    }
+    if found.len() > 1 {
+        // TikTok Lite adds an invitation to install it to every link it shares
+        found.retain(|url| !regex!(r"(?i)^https?://(?:www\.)?tiktok\.com/tiktoklite/?$").is_match(url));
+    }
+    found
+}
+
+/// Tells an address inside another one, as in `?u=https://…`, from two links without a space between them.
+fn is_nested(before: &str, link: &str) -> bool {
+    if before.ends_with('/') {
+        return platform_of(before) == "Web" || platform_of(link) == "Web";
+    }
+    // A value that ends with an equals sign is complete; a name that does is waiting for one
+    let last_field = before.rsplit(['?', '&', '#']).next().unwrap_or("");
+    before.ends_with([':', '?', '&', '#']) || (before.ends_with('=') && last_field.matches('=').count() == 1)
+}
+
+fn platform_of(link: &str) -> &'static str {
+    let host = Url::parse(link).ok().and_then(|u| u.host_str().map(str::to_ascii_lowercase)).unwrap_or_default();
+    platform_on(&host)
 }
 
 pub fn normalize(input: &str) -> String {
@@ -105,20 +142,24 @@ pub fn normalize(input: &str) -> String {
 
 pub fn is_valid(input: &str) -> bool {
     let normalized = normalize(input);
-    if normalized.is_empty() || normalized.chars().any(char::is_whitespace) {
-        return false;
-    }
-    Url::parse(&normalized).is_ok_and(|u| {
+    !normalized.is_empty() && !normalized.chars().any(char::is_whitespace) && has_host(&normalized)
+}
+
+fn has_host(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|u| {
         matches!(u.scheme(), "http" | "https") && u.host_str().is_some_and(|h| h.contains('.') || h == "localhost")
     })
 }
 
 pub fn platform(url: &str) -> &'static str {
-    let host = host_of(url);
+    platform_on(&host_of(url))
+}
+
+fn platform_on(host: &str) -> &'static str {
     if host.contains("pinterest.") {
         return "Pinterest";
     }
-    PLATFORMS.iter().find(|(domain, _)| on_domain(&host, domain)).map_or("Web", |(_, name)| name)
+    PLATFORMS.iter().find(|(domain, _)| on_domain(host, domain)).map_or("Web", |(_, name)| name)
 }
 
 pub fn is_short_or_share(url: &str) -> bool {
@@ -438,4 +479,12 @@ fn clean_stem(raw: &str) -> String {
         })
         .collect();
     words.join(" ").chars().take(48).collect()
+}
+
+/// Posts on sites where the extractor or `posts` reads every file. What their page shows beside that is only a cover.
+pub fn is_known_post(url: &str) -> bool {
+    regex!(
+        r"(?i)^https?://(?:[a-z0-9-]+\.)*(?:instagram\.com/(?:[^/]+/)?(?:p|reels?|tv)/[^/?#]+|tiktok\.com/@[^/]*/(?:video|photo)/\d+|bsky\.app/profile/[^/]+/post/[^/?#]+|youtube\.com/(?:watch|shorts/|live/|playlist)|youtu\.be/[^/?#]+)"
+    )
+    .is_match(url)
 }

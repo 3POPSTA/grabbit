@@ -140,6 +140,7 @@ fun GrabbitBottomNav(
     selectedTab: MainTab,
     onSelectTab: (MainTab) -> Unit,
     activeCount: Int = 0,
+    updateAvailable: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = GrabbitThemeTokens.colors
@@ -170,7 +171,7 @@ fun GrabbitBottomNav(
                     MainTab.HOME -> activeCount
                     MainTab.STATUS -> 0
                     MainTab.DOWNLOADS -> 0
-                    MainTab.SETTINGS -> 0
+                    MainTab.SETTINGS -> if (updateAvailable) 1 else 0
                 }
                 val contentColor by animateColorAsState(
                     targetValue = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
@@ -251,6 +252,7 @@ fun GrabbitNavRail(
     selectedTab: MainTab,
     onSelectTab: (MainTab) -> Unit,
     activeCount: Int = 0,
+    updateAvailable: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = GrabbitThemeTokens.colors
@@ -284,7 +286,7 @@ fun GrabbitNavRail(
                     MainTab.HOME -> activeCount
                     MainTab.STATUS -> 0
                     MainTab.DOWNLOADS -> 0
-                    MainTab.SETTINGS -> 0
+                    MainTab.SETTINGS -> if (updateAvailable) 1 else 0
                 }
                 val contentColor by animateColorAsState(
                     targetValue = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,

@@ -7,7 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.grabbit.downloader.GrabbitApplication
 import com.grabbit.downloader.core.Core
 import com.grabbit.downloader.data.AppSettings
-import com.grabbit.downloader.data.LinkAnalysisUiModel
+import com.grabbit.downloader.data.DownloadChoice
+import com.grabbit.downloader.data.LinkPicks
 import com.grabbit.downloader.data.MainTab
 import com.grabbit.downloader.data.MediaCategory
 import com.grabbit.downloader.data.PersistedAppState
@@ -24,6 +25,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
+/** More would only wait for each other inside the engine. */
+private const val LOOKUPS_AT_ONCE = 4
 
 enum class StatusAccess {
     LOADING,
@@ -42,7 +48,8 @@ data class GrabbitUiState(
     val playerQueue: List<String> = emptyList(),
     val renameDialogItemId: String? = null,
     val detailsDialogItemId: String? = null,
-    val qualitySheetModel: LinkAnalysisUiModel? = null,
+    /** What the sheet for new links shows. Null while it is closed. */
+    val picks: LinkPicks? = null,
     val qualitySheetCategory: MediaCategory = MediaCategory.VIDEO,
     val selectedQualityOptionId: String? = null,
     val toastMessage: String? = null,
@@ -111,9 +118,10 @@ data class GrabbitUiState(
 class GrabbitViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = (application as GrabbitApplication).repository
-    private var lastHandledUrl: String? = null
+    private var lastHandledLinks: List<String> = emptyList()
     private var preInspectJob: Job? = null
-    private var activeSheetInspectJob: Job? = null
+    private val lookups = mutableMapOf<String, Job>()
+    private val lookupTurns = Semaphore(LOOKUPS_AT_ONCE)
     private var statusJob: Job? = null
     private var choosingFolder = false
 
@@ -204,7 +212,8 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(toastMessage = message) }
     }
 
-    private fun findLink(text: String?): String? = text?.let(Core::findLink)
+    private fun findLinks(text: String?): List<String> =
+        text?.let(Core::findLinks).orEmpty().lines().filter { it.isNotEmpty() }
 
     fun refreshStorageLabel() {
         _uiState.update { it.copy(freeStorageLabel = StorageHelper.getAvailableStorageLabel()) }
@@ -216,12 +225,7 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
                 urlInput = value,
             )
         }
-        val extracted = Core.findLink(value)
-        if (extracted != null && Core.isLink(extracted)) {
-            schedulePreInspect(extracted, debounceMs = 400L)
-        } else {
-            preInspectJob?.cancel()
-        }
+        schedulePreInspect(findLinks(value), debounceMs = 400L)
     }
 
     fun clearUrlInput() {
@@ -229,9 +233,9 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun pasteFromClipboard(clipboardText: String?) {
-        val extracted = findLink(clipboardText)
-        if (extracted != null) {
-            openQualitySheet(extracted)
+        val links = findLinks(clipboardText)
+        if (links.isNotEmpty()) {
+            openLinks(links)
         } else {
             _uiState.update { it.copy(toastMessage = "No link copied yet") }
         }
@@ -240,68 +244,88 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
     fun maybeAutoPasteFromClipboard(clipboardText: String?) {
         if (!_uiState.value.appState.settings.autoPasteLinks) return
         if (_uiState.value.urlInput.isNotBlank()) return
-        val extracted = findLink(clipboardText) ?: return
-        if (Core.normalizeLink(extracted) == lastHandledUrl) return
-        lastHandledUrl = Core.normalizeLink(extracted)
-        _uiState.update { it.copy(urlInput = extracted) }
-        schedulePreInspect(extracted, debounceMs = 900L)
+        val links = findLinks(clipboardText).map(Core::normalizeLink)
+        if (links.isEmpty() || links == lastHandledLinks) return
+        lastHandledLinks = links
+        _uiState.update { it.copy(urlInput = links.joinToString(" ")) }
+        schedulePreInspect(links, debounceMs = 900L)
     }
 
-    /** A link shared from another app goes straight to the quality picker. */
+    /** Links shared from another app go straight to the picker. */
     fun handleSharedText(sharedText: String?) {
-        val link = findLink(sharedText)
-            ?: sharedText?.trim()?.takeIf { Core.isLink(it) }
-        if (link == null) {
+        val links = findLinks(sharedText).ifEmpty { listOfNotNull(sharedText?.trim()?.takeIf { Core.isLink(it) }) }
+        if (links.isEmpty()) {
             _uiState.update { it.copy(toastMessage = "No link found") }
             return
         }
         _uiState.update { it.copy(selectedTab = MainTab.HOME, playerItemId = null, optionsSheetItemId = null) }
-        openQualitySheet(link)
+        openLinks(links)
     }
 
     fun onSaveNowClicked(clipboardText: String?) {
-        val link = _uiState.value.urlInput.ifBlank { findLink(clipboardText).orEmpty() }
+        val typed = _uiState.value.urlInput
+        val links = findLinks(typed.ifBlank { clipboardText })
         when {
-            link.isBlank() -> _uiState.update { it.copy(toastMessage = "Paste a link first") }
-            !Core.isLink(link) -> _uiState.update { it.copy(toastMessage = "That link is not valid") }
-            else -> openQualitySheet(link)
+            links.isNotEmpty() -> openLinks(links)
+            typed.isBlank() -> _uiState.update { it.copy(toastMessage = "Paste a link first") }
+            // Typed without https://
+            Core.isLink(typed) -> openLinks(listOf(typed))
+            else -> _uiState.update { it.copy(toastMessage = "That link is not valid") }
         }
-    }
-
-    fun retryQualityLookup() {
-        _uiState.value.qualitySheetModel?.let { openQualitySheet(it.url) }
     }
 
     /** Opens the picker in its loading state. Choices appear only once the real ones are known. */
-    private fun openQualitySheet(rawUrl: String) {
-        val url = Core.normalizeLink(rawUrl)
-        lastHandledUrl = url
+    private fun openLinks(rawLinks: List<String>) {
+        val links = rawLinks.map(Core::normalizeLink).distinct()
+        lastHandledLinks = links
         preInspectJob?.cancel()
-        activeSheetInspectJob?.cancel()
+        stopLookups(except = links)
         _uiState.update {
             it.copy(
-                urlInput = url,
-                qualitySheetModel = repository.preview(url),
+                urlInput = links.joinToString(" "),
+                picks = LinkPicks(links.map(repository::preview)),
                 selectedQualityOptionId = null,
             )
         }
-        activeSheetInspectJob = viewModelScope.launch {
-            val resolved = repository.analyzeLink(url)
-            val category = resolved.defaultCategory ?: MediaCategory.VIDEO
+        links.forEach(::lookUp)
+    }
+
+    private fun lookUp(url: String) {
+        lookups[url]?.cancel()
+        lookups[url] = viewModelScope.launch {
+            val result = lookupTurns.withPermit { repository.analyzeLink(url) }
             _uiState.update { state ->
-                if (state.qualitySheetModel?.url != url) return@update state
+                val picks = state.picks?.withResult(result) ?: return@update state
+                val single = picks.single ?: return@update state.copy(picks = picks)
+                val category = single.defaultCategory ?: MediaCategory.VIDEO
                 state.copy(
-                    qualitySheetModel = resolved,
+                    picks = picks,
                     qualitySheetCategory = category,
-                    selectedQualityOptionId = resolved.defaultOptionFor(category),
+                    selectedQualityOptionId = single.defaultOptionFor(category),
                 )
             }
         }
     }
 
+    /** A link in [except] may already have a head start, which is worth keeping. */
+    private fun stopLookups(except: List<String> = emptyList()) {
+        lookups.values.forEach { it.cancel() }
+        lookups.clear()
+        repository.keepLookups(except)
+    }
+
+    fun retryLookup(url: String) {
+        updatePicks { it.withResult(repository.preview(url)) }
+        lookUp(url)
+    }
+
+    fun updatePicks(change: (LinkPicks) -> LinkPicks) {
+        _uiState.update { it.copy(picks = it.picks?.let(change)) }
+    }
+
     fun selectQualitySheetCategory(category: MediaCategory) {
         _uiState.update { state ->
-            val model = state.qualitySheetModel ?: return@update state
+            val model = state.picks?.single ?: return@update state
             state.copy(
                 qualitySheetCategory = category,
                 selectedQualityOptionId = model.defaultOptionFor(category),
@@ -313,35 +337,35 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(selectedQualityOptionId = optionId) }
     }
 
-    fun dismissQualitySheet() {
-        activeSheetInspectJob?.cancel()
-        activeSheetInspectJob = null
-        _uiState.update {
-            it.copy(
-                qualitySheetModel = null,
-                selectedQualityOptionId = null,
-            )
-        }
+    fun dismissPicks() {
+        stopLookups()
+        _uiState.update { it.copy(picks = null, selectedQualityOptionId = null) }
     }
 
-    fun confirmQualityDownload() {
+    fun confirmDownload() {
         val current = _uiState.value
-        val model = current.qualitySheetModel ?: return
-        val category = current.qualitySheetCategory
-        val chosen = model.optionsFor(category).firstOrNull { it.id == current.selectedQualityOptionId } ?: return
-
-        activeSheetInspectJob?.cancel()
-        activeSheetInspectJob = null
-
+        val picks = current.picks ?: return
+        val single = picks.single
+        val choices = if (single != null) {
+            val category = current.qualitySheetCategory
+            val option = single.optionsFor(category).firstOrNull { it.id == current.selectedQualityOptionId } ?: return
+            listOf(DownloadChoice(single, category, option.id))
+        } else {
+            picks.choices
+        }
+        if (choices.isEmpty()) return
+        // Links that are still being looked up stay open, so none of them is lost
+        val open = picks.links.filter { it.isInspecting }
+        if (open.isEmpty()) stopLookups()
         _uiState.update {
             it.copy(
-                urlInput = "",
-                qualitySheetModel = null,
+                urlInput = open.joinToString(" ") { link -> link.url },
+                picks = if (open.isEmpty()) null else LinkPicks(open, asAudio = picks.asAudio),
                 selectedQualityOptionId = null,
             )
         }
         viewModelScope.launch {
-            if (!repository.startDownload(model, category, chosen.id)) showWaitingForWifi()
+            if (!repository.startDownloads(choices)) showWaitingForWifi()
         }
     }
 
@@ -351,8 +375,11 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun schedulePreInspect(url: String, debounceMs: Long) {
+    /** Gets a head start on a link that will most likely be opened next. */
+    private fun schedulePreInspect(links: List<String>, debounceMs: Long) {
         preInspectJob?.cancel()
+        if (_uiState.value.picks == null) repository.keepLookups(links)
+        val url = links.singleOrNull() ?: return
         preInspectJob = viewModelScope.launch {
             if (debounceMs > 0L) delay(debounceMs)
             runCatching { repository.analyzeLink(url) }

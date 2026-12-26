@@ -4,7 +4,7 @@ use grabbit_core::http::full_size;
 use grabbit_core::info::{plain_streams, to_analysis, Info};
 use grabbit_core::links::*;
 use grabbit_core::models::*;
-use grabbit_core::{analyzer, scraper};
+use grabbit_core::{analyzer, posts, scraper};
 
 fn transfer(extra: &str) -> Transfer {
     let json = format!(r#"{{"id":"t1","title":"Song","sourceUrl":"https://example.com/a.mp3","category":"MUSIC"{extra}}}"#);
@@ -303,4 +303,83 @@ fn a_half_converted_song_is_made_again() {
     drop_half_converted(&stage, "mp3");
     assert!(song.exists());
     std::fs::remove_dir_all(&stage).unwrap();
+}
+
+#[test]
+fn every_link_in_a_text_is_found() {
+    let text = "Two: https://youtu.be/jNQXAC9IVRw, and\nhttps://x.com/a/status/1 (https://youtu.be/jNQXAC9IVRw)";
+    assert_eq!(extract_urls(text), ["https://youtu.be/jNQXAC9IVRw", "https://x.com/a/status/1"]);
+    let joined = "https://www.instagram.com/p/AB/https://vm.tiktok.com/ZM1https://www.instagram.com/p/C?igsh=Mz==https://vm.tiktok.com/ZM2/";
+    assert_eq!(
+        extract_urls(joined),
+        ["https://www.instagram.com/p/AB/", "https://vm.tiktok.com/ZM1", "https://www.instagram.com/p/C?igsh=Mz==", "https://vm.tiktok.com/ZM2/"]
+    );
+    let archived = "https://web.archive.org/web/2020/https://example.com/a.mp4 https://a.com/?u=https://b.com/c";
+    assert_eq!(extract_urls(archived), ["https://web.archive.org/web/2020/https://example.com/a.mp4", "https://a.com/?u=https://b.com/c"]);
+    assert!(extract_urls("no links, https:// neither").is_empty());
+    let lite = "https://vm.tiktok.com/ZM1/ This post is shared via TikTok Lite. Download TikTok Lite to enjoy more posts: https://www.tiktok.com/tiktoklite";
+    assert_eq!(extract_urls(lite), ["https://vm.tiktok.com/ZM1/"]);
+}
+
+#[test]
+fn photo_posts_are_read() {
+    let page = r#"<script id="api-data">{"itemStruct":{"id":"7","desc":"Matchday #1","imagePost":{"images":[
+        {"imageURL":{"urlList":["https:\u002F\u002Fp16.tiktokcdn.com\u002Fa.jpeg?x=1","https://p19.tiktokcdn.com/a.jpeg"]},"imageWidth":1080,"imageHeight":1920},
+        {"imageURL":{"urlList":["https://p16.tiktokcdn.com/b.jpeg"]},"imageWidth":1080,"imageHeight":1440}],"title":"T"},
+        "music":{"id":"1","playUrl":"https://v58.tiktokcdn.com/s/?mime_type=audio_mpeg"}}}</script>"#;
+    let post = posts::tiktok(page).unwrap();
+    assert_eq!(post.title, "Matchday #1");
+    let media: Vec<_> = post.media.iter().map(|m| (m.url.as_str(), m.category, m.height)).collect();
+    assert_eq!(media, [
+        ("https://p16.tiktokcdn.com/a.jpeg?x=1", Category::Image, 1920),
+        ("https://p16.tiktokcdn.com/b.jpeg", Category::Image, 1440),
+        ("https://v58.tiktokcdn.com/s/?mime_type=audio_mpeg", Category::Music, 0),
+    ]);
+    assert!(posts::tiktok("<html></html>").is_none());
+
+    let album = r#"{"title":"138","media":[{"id":"693j2Kr","mime_type":"image/jpeg","url":"https://i.imgur.com/693j2Kr.jpeg","width":951,"height":1400,"size":316390},
+        {"id":"V1","mime_type":"video/mp4","url":"https://i.imgur.com/V1.mp4"}]}"#;
+    let post = posts::imgur(album).unwrap();
+    assert_eq!((post.media[0].thumbnail_url.as_str(), post.media[0].bytes), ("https://i.imgur.com/693j2Krl.jpg", 316_390));
+    assert_eq!(post.media[1].category, Category::Video);
+
+    let few = r#"{"thread":{"post":{"record":{"text":"Hi"},"embed":{"$type":"app.bsky.embed.images#view","images":[{"thumb":"https://c/t1","fullsize":"https://c/f1"}]}}}}"#;
+    let many = r#"{"thread":{"post":{"record":{"text":"Hi"},"embed":{"items":[{"thumbnail":"https://c/t1","fullsize":"https://c/f1"},{"thumbnail":"https://c/t2","fullsize":"https://c/f2"}]}}}}"#;
+    let quote = r#"{"thread":{"post":{"record":{"text":"Hi"},"embed":{"record":{},"media":{"images":[{"thumb":"https://c/t1","fullsize":"https://c/f1"}]}}}}}"#;
+    let count = |json| posts::bluesky(json).unwrap().media.iter().map(|m| m.thumbnail_url.clone()).collect::<Vec<_>>();
+    assert_eq!((count(few), count(many), count(quote)), (vec!["https://c/t1".into()], vec!["https://c/t1".into(), "https://c/t2".into()], vec!["https://c/t1".to_string()]));
+}
+
+#[test]
+fn a_cover_never_stands_in_for_a_post() {
+    for post in [
+        "https://www.instagram.com/p/BQ0eAlwhDrw/",
+        "https://instagram.com/someone/reel/abc/?igsh=1",
+        "https://www.tiktok.com/@a.b/photo/7557376330036153622",
+        "https://bsky.app/profile/bsky.app/post/3mnslrkd6ok2g",
+        "https://m.youtube.com/watch?v=aqz-KE-bpKQ",
+        "https://youtu.be/aqz-KE-bpKQ",
+    ] {
+        assert!(is_known_post(post), "{post}");
+    }
+    for other in ["https://www.instagram.com/someone/", "https://www.pinterest.com/pin/1/", "https://example.com/p/youtube.com/watch"] {
+        assert!(!is_known_post(other), "{other}");
+    }
+    let bot = "ERROR: Sign in to confirm you\u{2019}re not a bot. Use --cookies-from-browser";
+    assert!(analyzer::why_failed(bot).contains("later") && friendly_error(bot).contains("later"));
+    let messages = ["login required", "ERROR: No video formats found!", "The read operation timed out"].map(analyzer::why_failed);
+    assert!(messages[0].contains("private") && messages[1] == analyzer::NO_MEDIA && messages[2].contains("try again"));
+}
+
+#[test]
+fn removed_videos_are_not_offered() {
+    let list = r#"{"_type":"playlist","title":"L","entries":[
+        {"_type":"url","url":"https://www.youtube.com/watch?v=GvgqDSnpRQM","title":"Epic Storms","duration":121},
+        {"_type":"url","url":"https://www.youtube.com/watch?v=fIc_VEQ7Vo0","title":null,"duration":null},
+        {"_type":"url","url":"https://www.youtube.com/watch?v=07718Vcwcyc","title":"[Private video]"},
+        {"_type":"url","url":"https://www.youtube.com/watch?v=aaaaaaaaaaa","title":"Live now"},
+        {"_type":"url","url":"https://soundcloud.com/a/b"}]}"#;
+    let list = Info::parse(list).unwrap();
+    let gone: Vec<bool> = list.parts().iter().map(|(_, entry)| entry.is_gone()).collect();
+    assert_eq!(gone, [false, true, true, false, false]);
 }

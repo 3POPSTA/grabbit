@@ -12,11 +12,11 @@ Everyday Android phone users saving videos and songs from social links or web pa
 
 ## Product Purpose
 
-Grabbit turns any copied or shared media link into an offline video or song file in a few clear taps—paste or share a link, pick a quality, track live download progress, and play saved items without an internet connection.
+Grabbit turns any copied or shared media link into an offline video or song file in a few clear taps—paste or share one or more links, pick a quality or the files of a post, track live download progress, and play saved items without an internet connection.
 
 ## Positioning
 
-A single calm, jargon-free Android app combining on-device multi-platform link extraction (YouTube, Instagram, TikTok, Facebook, Pinterest, X, Threads, Reddit, SoundCloud, Vimeo, and arbitrary web pages), parallel chunked HTTP downloads, pre-fetched quality selection with real estimated sizes, automatic thumbnail caching, and a built-in Media3 offline player—with zero fake placeholders, ads, or exposed codec/CLI terminology.
+A single calm, jargon-free Android app combining on-device multi-platform link extraction (YouTube, Instagram, TikTok, Facebook, Pinterest, X, Threads, Reddit, SoundCloud, Vimeo, and arbitrary web pages), parallel chunked HTTP downloads, file-by-file choice for posts and several links, pre-fetched quality selection with real estimated sizes, automatic thumbnail caching, and a built-in Media3 offline player—with zero fake placeholders, ads, or exposed codec/CLI terminology.
 
 ## Operating Context
 
@@ -26,10 +26,13 @@ A single calm, jargon-free Android app combining on-device multi-platform link e
 
 ## Capabilities and Constraints
 
-- **Must preserve all 4 top-level destinations:** `Grab` (paste/share link input, active transfers with live speed & pause/resume/cancel, recently saved preview), `Status` (WhatsApp statuses already watched on this phone, `All`/`Videos`/`Images` filters, tap to play without saving, download button on the picture and in the player), `Downloads` (search, `All`/`Videos`/`Music` filters, saved media library with thumbnails, options sheet, rename/details/share/delete), and `Settings` (Wi-Fi only, auto-paste links, keep music playing, default video quality, notify when saved, dark mode, and an About page with version, links, privacy and licences).
+- **Must preserve all 4 top-level destinations:** `Grab` (paste/share input for one or more links, active transfers with live speed & pause/resume/cancel, recently saved preview), `Status` (WhatsApp statuses already watched on this phone, `All`/`Videos`/`Images` filters, tap to play without saving, download button on the picture and a round one above the progress bar in the player), `Downloads` (search, `All`/`Videos`/`Music` filters, saved media library with thumbnails, options sheet, rename/details/share/delete), and `Settings` (Wi-Fi only, auto-paste links, keep music playing, default video quality, notify when saved, dark mode, a row and tab badge while an app update is waiting, and an About page with update check, version, links, privacy and licences).
 - **Must support Dynamic Color (Material You)** as a user-selectable option alongside Grabbit's custom theme on Android 12+.
 - **Adaptive layouts** for both compact phones (`< 600dp`) and wider tablets/foldables (`>= 600dp`).
-- **Must preserve core flows:** `QualityPickerBottomSheet` on `Grab it` (360p/380p, 480p, 720p, 1080p, 1440p, 4K, Original, M4A Original, MP3 High/Compact), real cached thumbnails (video frame, embedded artwork, or platform thumbnail), live speed/progress telemetry, and the full-screen `ReelsPlayer` feed with `ExoPlayer`, `MediaSession`, swipe between files, tap to pause, hold for 2×, double-tap `-5s`/`+5s`, and a 3-dots menu (share, details, speed, auto scroll, delete).
+- **Must preserve core flows:** `LinkPickerSheet` on `Grab it`, with a checklist of files when a post or several links hold more than one, or the qualities of a single file (360p/380p, 480p, 720p, 1080p, 1440p, 4K, Original, M4A Original, MP3 High/Compact), real cached thumbnails (video frame, embedded artwork, or platform thumbnail), live speed/progress telemetry, and the full-screen `ReelsPlayer` feed with `ExoPlayer`, `MediaSession`, swipe between files, tap to pause, hold for 2×, double-tap `-5s`/`+5s`, and a 3-dots menu (share, details, speed, auto scroll, delete).
+- **Honest lookups:** a cover picture is never offered in place of the video or post it belongs to; a failed lookup says why and can be tried again.
+- **App updates:** a new version announces itself once (`Update` / `Later`), then stays reachable from `Settings`. An update is only installed when its checksum, package, version and signing key are right.
+- **At most 3 downloads and 2 link lookups run at once,** so low-memory phones stay responsive.
 - **No regressions:** Do not break extraction, scraping, parallel HTTP downloading, persistence serialization, or the tests in `rust/tests` and `app/src/test`.
 
 ## Brand Commitments

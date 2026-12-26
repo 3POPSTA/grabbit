@@ -83,9 +83,11 @@ class GrabbitRepository(private val appContext: Context) {
     suspend fun analyzeLink(url: String): LinkAnalysisUiModel =
         withContext(Dispatchers.IO) { json.decodeFromString(Core.analyze(url)) }
 
-    /** Returns false when the download has to wait for Wi-Fi. */
-    suspend fun startDownload(analysis: LinkAnalysisUiModel, category: MediaCategory, optionId: String): Boolean =
-        inOrder { Core.download(json.encodeToString(analysis), category.name, optionId) }
+    /** Lookups of other links end at once instead of holding up the next one. */
+    fun keepLookups(urls: List<String>) = Core.keepLookups(urls.joinToString("\n"))
+
+    /** Returns false when the downloads have to wait for Wi-Fi. */
+    suspend fun startDownloads(choices: List<DownloadChoice>): Boolean = inOrder { Core.download(json.encodeToString(choices)) }
 
     /** Null when none of the folders holds statuses. */
     suspend fun statuses(folders: List<Uri>): List<WhatsAppStatus>? = withContext(Dispatchers.IO) {

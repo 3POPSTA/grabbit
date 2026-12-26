@@ -3,6 +3,7 @@ package com.grabbit.downloader
 import android.app.Application
 import android.content.ComponentCallbacks2
 import com.grabbit.downloader.core.Core
+import com.grabbit.downloader.data.AppUpdater
 import com.grabbit.downloader.data.GrabbitRepository
 import com.grabbit.downloader.data.MediaThumbnailHelper
 import kotlin.concurrent.thread
@@ -11,6 +12,8 @@ class GrabbitApplication : Application() {
 
     lateinit var repository: GrabbitRepository
         private set
+
+    val updater: AppUpdater by lazy { AppUpdater(this) }
 
     override fun onCreate() {
         super.onCreate()

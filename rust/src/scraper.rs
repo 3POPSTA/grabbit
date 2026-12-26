@@ -397,10 +397,16 @@ struct RawImage {
     h: i32,
 }
 
+/// The number of a post on X.
+pub fn x_post(url: &str) -> Option<&str> {
+    let post = regex!(r"(?i)^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/[^/]+/status/(\d+)").captures(url)?;
+    post.get(1).map(|id| id.as_str())
+}
+
 /// The public embed page of a post is lighter than the full page and holds just that post.
 pub fn page_to_render(url: &str) -> String {
-    if let Some(post) = regex!(r"(?i)^https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/[^/]+/status/(\d+)").captures(url) {
-        return format!("https://platform.twitter.com/embed/Tweet.html?id={}", &post[1]);
+    if let Some(post) = x_post(url) {
+        return format!("https://platform.twitter.com/embed/Tweet.html?id={post}");
     }
     if let Some(post) = regex!(r"(?i)^https?://(?:www\.)?instagram\.com/(?:[^/]+/)?(?:p|reel)/([^/?#]+)").captures(url) {
         return format!("https://www.instagram.com/p/{}/embed/captioned/", &post[1]);
@@ -410,25 +416,24 @@ pub fn page_to_render(url: &str) -> String {
 
 pub fn parse_rendered(raw: &str) -> Option<Rendered> {
     let page: RawRendered = serde_json::from_str(raw).ok()?;
-    let mut seen: Vec<ImageCandidate> =
-        page.i.into_iter().filter(|i| !is_page_furniture(&i.u)).map(|i| ImageCandidate { url: i.u, width: i.w, height: i.h }).collect();
-    seen.sort_by(|a, b| b.width.cmp(&a.width));
-    let mut keys: Vec<String> = Vec::new();
-    seen.retain(|image| {
+    let shown = page.i.into_iter().filter(|i| !is_page_furniture(&i.u)).map(|i| ImageCandidate { url: i.u, width: i.w, height: i.h });
+    // The largest copy of each, in the order of the page
+    let mut images: Vec<(String, ImageCandidate)> = Vec::new();
+    for image in shown {
         let key = if image.url.contains("fbcdn.net/") || image.url.contains("cdninstagram.com/") {
             image.url.split('?').next().unwrap_or("").rsplit('/').next().unwrap_or("").to_string()
         } else {
             image.url.clone()
         };
-        let new = !keys.contains(&key);
-        if new {
-            keys.push(key);
+        match images.iter_mut().find(|(known, _)| *known == key) {
+            Some((_, known)) if image.width > known.width => *known = image,
+            Some(_) => {}
+            None => images.push((key, image)),
         }
-        new
-    });
+    }
     Some(Rendered {
         title: page.t.map(|t| t.trim().chars().take(120).collect::<String>()).filter(|t| !t.is_empty()),
-        images: seen,
+        images: images.into_iter().map(|(_, image)| image).collect(),
     })
 }
 
