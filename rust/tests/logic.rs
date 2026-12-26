@@ -135,6 +135,9 @@ fn state_files_of_older_versions_still_open() {
     let state: AppState = serde_json::from_str(raw).unwrap();
     assert!(!state.settings.wifi_only && state.settings.auto_paste_links);
     assert_eq!(state.settings.video_quality, VideoQuality::SmallerFile);
+    assert_eq!(state.settings.theme, None);
+    let chosen: Settings = serde_json::from_str(r#"{"darkMode":true,"theme":"DUSK"}"#).unwrap();
+    assert_eq!(serde_json::to_value(&chosen).unwrap()["theme"], "DUSK");
     assert_eq!(state.saved_items[0].thumbnail_url, "");
     assert!(state.active_transfers[0].waiting_for_wifi && state.active_transfers[0].has_audio_track);
     assert_eq!(state.active_transfers[0].audio_format, AudioFormat::M4aOriginal);

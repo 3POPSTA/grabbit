@@ -9,7 +9,9 @@ import android.net.Uri
 import android.os.Build
 import android.widget.ImageView
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,11 +19,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.grabbit.downloader.data.MediaThumbnailHelper
 import com.grabbit.downloader.data.SavedMediaItem
-import com.grabbit.downloader.ui.theme.DarkGrabbitPalette
-import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -41,8 +42,8 @@ internal fun ReelImage(item: SavedMediaItem, fill: Boolean) {
             ?: ImageLoad.Failed
     }
     when (val state = image) {
-        ImageLoad.Loading -> CircularProgressIndicator(color = DarkGrabbitPalette.primary)
-        ImageLoad.Failed -> Text("Can't open this image", style = GrabbitThemeTokens.typography.bodyMd, color = Color.White)
+        ImageLoad.Loading -> LoadingIndicator(Modifier.size(64.dp))
+        ImageLoad.Failed -> Text("Can't open this image", style = MaterialTheme.typography.bodyLarge, color = Color.White)
         is ImageLoad.Ready -> AndroidView(
             factory = { ctx -> ImageView(ctx).apply { contentDescription = item.title } },
             update = { view ->

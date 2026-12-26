@@ -6,13 +6,13 @@ import android.view.LayoutInflater
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -37,18 +37,14 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Forward5
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Replay5
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -76,7 +72,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -109,9 +104,12 @@ import com.grabbit.downloader.data.SaveState
 import com.grabbit.downloader.data.SavedMediaItem
 import com.grabbit.downloader.ui.components.PlayerOptionsSheet
 import com.grabbit.downloader.ui.components.icon
+import com.grabbit.downloader.ui.components.container
+import com.grabbit.downloader.ui.components.onContainer
 import com.grabbit.downloader.ui.components.rememberMediaThumbnail
-import com.grabbit.downloader.ui.theme.DarkGrabbitPalette
-import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
+import com.grabbit.downloader.ui.screens.SaveBadge
+import com.grabbit.downloader.ui.theme.Sym
+import com.grabbit.downloader.ui.theme.tabular
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -319,9 +317,21 @@ fun ReelsPlayer(
     DarkSystemBars()
     BackHandler(onBack = onDismiss)
 
+    // Grows into place out of the list it was opened from
+    val opened = remember { Animatable(0f) }
+    val openSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    LaunchedEffect(Unit) { opened.animateTo(1f, openSpec) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                alpha = opened.value
+                scaleX = 0.92f + 0.08f * opened.value
+                scaleY = scaleX
+                shape = RoundedCornerShape(48.dp * (1f - opened.value))
+                clip = opened.value < 1f
+            }
             .background(Color.Black)
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
@@ -360,8 +370,8 @@ fun ReelsPlayer(
                     .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 32.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White)
+                IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(48.dp)) {
+                    Icon(Sym.ArrowBack, contentDescription = "Back", tint = Color.White)
                 }
                 Column(
                     modifier = Modifier
@@ -370,7 +380,7 @@ fun ReelsPlayer(
                 ) {
                     Text(
                         text = currentItem?.title.orEmpty(),
-                        style = GrabbitThemeTokens.typography.titleMd,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -379,15 +389,15 @@ fun ReelsPlayer(
                     if (source.isNotBlank() && source != "Web") {
                         Text(
                             text = source,
-                            style = GrabbitThemeTokens.typography.bodySm,
+                            style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.85f),
                             maxLines = 1,
                         )
                     }
                 }
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
+                IconButton(onClick = { menuOpen = true }, shapes = IconButtonDefaults.shapes(), modifier = Modifier.size(48.dp)) {
                     Icon(
-                        imageVector = Icons.Outlined.MoreVert,
+                        imageVector = Sym.MoreVert,
                         contentDescription = "More options",
                         tint = Color.White,
                         modifier = Modifier.size(28.dp),
@@ -406,7 +416,7 @@ fun ReelsPlayer(
                 .navigationBarsPadding()
                 .padding(end = 16.dp, bottom = 112.dp),
         ) {
-            currentItem?.let { SaveButton(state = saveStateOf(it), onClick = { onSave(it) }) }
+            currentItem?.let { SaveBadge(state = saveStateOf(it), label = "Download", onSave = { onSave(it) }) }
         }
     }
 
@@ -447,33 +457,6 @@ private fun SavedMediaItem.playableUri(): Uri? =
         localFilePath.takeIf { it.isNotBlank() }?.let(::File)?.takeIf { it.exists() }?.let(Uri::fromFile)
     }
 
-/** Keeps a copy of the status on screen. */
-@Composable
-private fun SaveButton(state: SaveState, onClick: () -> Unit) {
-    val canSave = state == SaveState.NOT_SAVED
-    Box(
-        modifier = Modifier
-            .size(56.dp)
-            .clip(CircleShape)
-            .background(if (canSave) DarkGrabbitPalette.primary else DarkGrabbitPalette.surfaceContainerHigh)
-            .clickable(enabled = canSave, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        when (state) {
-            SaveState.NOT_SAVED ->
-                Icon(Icons.Outlined.Download, "Download", tint = DarkGrabbitPalette.onPrimary, modifier = Modifier.size(28.dp))
-            SaveState.SAVING -> CircularProgressIndicator(
-                color = Color.White,
-                strokeWidth = 2.5.dp,
-                modifier = Modifier
-                    .size(26.dp)
-                    .semantics { contentDescription = "Saving" },
-            )
-            SaveState.SAVED -> Icon(Icons.Outlined.Check, "Saved", tint = Color.White, modifier = Modifier.size(28.dp))
-        }
-    }
-}
-
 @Composable
 private fun ReelPage(
     item: SavedMediaItem,
@@ -488,7 +471,6 @@ private fun ReelPage(
     onHoldChange: (Boolean) -> Unit,
     onSeek: (Long) -> Unit,
 ) {
-    val type = GrabbitThemeTokens.typography
     val isImage = item.category == MediaCategory.IMAGE
     val fileExists = remember(item.localFilePath) { item.playableUri() != null }
     val playable = fileExists && !failed
@@ -546,8 +528,8 @@ private fun ReelPage(
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    !fileExists -> Text("File not found", style = type.bodyMd, color = Color.White)
-                    failed -> Text("Can't play this file", style = type.bodyMd, color = Color.White)
+                    !fileExists -> Text("File not found", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                    failed -> Text("Can't play this file", style = MaterialTheme.typography.bodyLarge, color = Color.White)
                     isImage -> ReelImage(item = item, fill = fill)
                     else -> {
                         if (player != null && item.category == MediaCategory.VIDEO) {
@@ -600,18 +582,17 @@ private fun ReelPage(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(80.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.5f)),
+                        .size(88.dp)
+                        .background(Color.Black.copy(alpha = 0.5f), MaterialShapes.Cookie9Sided.toShape()),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
+                    Icon(Sym.Play, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
                 }
             }
 
             if (skipped != 0L) {
                 ReelPill(
-                    icon = if (skipped < 0) Icons.Outlined.Replay5 else Icons.Outlined.Forward5,
+                    icon = if (skipped < 0) Sym.Replay5 else Sym.Forward5,
                     text = if (skipped < 0) "-5s" else "+5s",
                     modifier = Modifier
                         .align(if (skipped < 0) Alignment.CenterStart else Alignment.CenterEnd)
@@ -706,10 +687,10 @@ private fun ReelPoster(item: SavedMediaItem, fill: Boolean) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(DarkGrabbitPalette.musicContainer),
+                .background(item.category.container),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(item.category.icon, contentDescription = null, tint = DarkGrabbitPalette.music, modifier = Modifier.size(120.dp))
+            Icon(item.category.icon, contentDescription = null, tint = item.category.onContainer, modifier = Modifier.size(120.dp))
         }
     }
 }
@@ -720,6 +701,7 @@ private fun ReelProgress(positionMs: () -> Long, durationMs: Long, onSeek: (Long
     var dragged by remember { mutableStateOf<Float?>(null) }
     val dragging = dragged != null
     val seek by rememberUpdatedState(onSeek)
+    val played = MaterialTheme.colorScheme.primary
     val fraction = { dragged ?: progressFraction(positionMs(), durationMs) }
 
     Column(
@@ -734,7 +716,7 @@ private fun ReelProgress(positionMs: () -> Long, durationMs: Long, onSeek: (Long
             Text(
                 text = "${formatDuration((it * durationMs / 1000f).toInt())} / " +
                     formatDuration((durationMs / 1000L).toInt()),
-                style = GrabbitThemeTokens.typography.tabularBadge,
+                style = MaterialTheme.typography.labelLarge.tabular(),
                 color = Color.White,
             )
         }
@@ -773,7 +755,7 @@ private fun ReelProgress(positionMs: () -> Long, durationMs: Long, onSeek: (Long
             // Inset by the dot's radius so it stays whole at both ends
             val x = radius + (size.width - radius * 2f) * fraction()
             drawLine(Color.White.copy(alpha = 0.35f), Offset(radius, y), Offset(size.width - radius, y), line, StrokeCap.Round)
-            drawLine(DarkGrabbitPalette.primary, Offset(radius, y), Offset(x, y), line, StrokeCap.Round)
+            drawLine(played, Offset(radius, y), Offset(x, y), line, StrokeCap.Round)
             drawCircle(Color.White, radius, Offset(x, y))
         }
     }
@@ -790,7 +772,7 @@ private fun ReelPill(icon: ImageVector?, text: String, modifier: Modifier = Modi
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-        Text(text = text, style = GrabbitThemeTokens.typography.labelSm, color = Color.White)
+        Text(text = text, style = MaterialTheme.typography.labelLarge, color = Color.White)
     }
 }
 

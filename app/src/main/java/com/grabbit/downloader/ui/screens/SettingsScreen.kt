@@ -5,11 +5,11 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,26 +18,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.HighQuality
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.SystemUpdate
-import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,20 +35,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.grabbit.downloader.data.AppSettings
 import com.grabbit.downloader.data.AppUpdate
+import com.grabbit.downloader.data.ThemeMode
 import com.grabbit.downloader.data.VideoQuality
-import com.grabbit.downloader.ui.components.GrabbitSwitch
-import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
+import com.grabbit.downloader.ui.components.Choice
+import com.grabbit.downloader.ui.components.ChoiceRow
+import com.grabbit.downloader.ui.components.GrabbitLogo
+import com.grabbit.downloader.ui.components.GroupGap
+import com.grabbit.downloader.ui.components.GroupItem
+import com.grabbit.downloader.ui.components.ScreenTitle
+import com.grabbit.downloader.ui.components.SectionTitle
+import com.grabbit.downloader.ui.components.TonalIcon
+import com.grabbit.downloader.ui.theme.LocalThemeReveal
+import com.grabbit.downloader.ui.theme.MorphBlob
+import com.grabbit.downloader.ui.theme.Sym
+import com.grabbit.downloader.ui.theme.pressable
 
+/** [logo] ties the logo in the last row to the one on the About page. */
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -67,324 +69,187 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit,
     update: AppUpdate?,
     onOpenUpdate: () -> Unit,
-    modifier: Modifier = Modifier,
+    logo: Modifier,
 ) {
-    val colors = GrabbitThemeTokens.colors
-    val type = GrabbitThemeTokens.typography
     val context = LocalContext.current
-    var qualityMenuExpanded by remember { mutableStateOf(false) }
-
-    val notificationLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
+    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         onUpdateSettings { it.copy(notifyWhenSaved = granted) }
     }
+    val setNotify: (Boolean) -> Unit = { on ->
+        val mustAsk = on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (mustAsk) {
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onUpdateSettings { it.copy(notifyWhenSaved = on) }
+        }
+    }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.surface),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        val isWide = maxWidth >= 600.dp
-        val horizontalPad = if (isWide) 28.dp else 16.dp
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
+        item(key = "title") { ScreenTitle("Settings") }
+        if (update != null) item(key = "update") { UpdateRow(update, onOpenUpdate) }
 
-        LazyColumn(
-            modifier = Modifier
-                .widthIn(max = 720.dp)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = horizontalPad,
-                end = horizontalPad,
-                top = contentPadding.calculateTopPadding() + 16.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(28.dp),
-        ) {
-            if (update != null) {
-                item(key = "update") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 72.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(colors.primaryContainer)
-                            .clickable(role = Role.Button, onClick = onOpenUpdate)
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.SystemUpdate,
-                            contentDescription = null,
-                            tint = colors.onPrimaryContainer,
-                            modifier = Modifier.size(24.dp),
-                        )
-                        Text(
-                            text = "Update to ${update.version}",
-                            style = type.titleMd,
-                            color = colors.onPrimaryContainer,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(update.sizeLabel, style = type.bodySm, color = colors.onPrimaryContainer)
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = colors.onPrimaryContainer,
-                            modifier = Modifier.size(24.dp),
+        item(key = "saving") {
+            Section("Saving & playback") {
+                ToggleRow(0, 5, "Save on Wi-Fi only", Sym.Wifi, settings.wifiOnly) { on -> onUpdateSettings { it.copy(wifiOnly = on) } }
+                GroupItem(index = 1, count = 5) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        RowTitle("Default video quality", Sym.HighQuality)
+                        ChoiceRow(
+                            VideoQuality.entries.map { quality ->
+                                Choice(quality.label, quality == settings.videoQuality) { onUpdateSettings { it.copy(videoQuality = quality) } }
+                            },
                         )
                     }
                 }
+                ToggleRow(2, 5, "Auto-paste copied links", Sym.Paste, settings.autoPasteLinks) { on ->
+                    onUpdateSettings { it.copy(autoPasteLinks = on) }
+                }
+                ToggleRow(3, 5, "Notify when saved", Sym.Notifications, settings.notifyWhenSaved, setNotify)
+                ToggleRow(4, 5, "Keep music playing", Sym.MusicNote, settings.keepMusicPlaying) { on ->
+                    onUpdateSettings { it.copy(keepMusicPlaying = on) }
+                }
             }
+        }
 
-            item(key = "saving_playback") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Saving & playback",
-                        style = type.headlineMd,
-                        color = colors.onSurface,
-                        modifier = Modifier.semantics { heading() },
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = colors.surfaceContainerLowest,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column {
-                            SettingsToggleRow(
-                                title = "Save on Wi-Fi only",
-                                icon = Icons.Outlined.Wifi,
-                                checked = settings.wifiOnly,
-                                onCheckedChange = { enabled ->
-                                    onUpdateSettings { it.copy(wifiOnly = enabled) }
-                                },
-                            )
-                            SettingsToggleRow(
-                                title = "Auto-paste copied links",
-                                icon = Icons.Outlined.ContentPaste,
-                                checked = settings.autoPasteLinks,
-                                onCheckedChange = { enabled ->
-                                    onUpdateSettings { it.copy(autoPasteLinks = enabled) }
-                                },
-                            )
-                            SettingsToggleRow(
-                                title = "Keep music playing",
-                                icon = Icons.Outlined.MusicNote,
-                                checked = settings.keepMusicPlaying,
-                                onCheckedChange = { enabled ->
-                                    onUpdateSettings { it.copy(keepMusicPlaying = enabled) }
-                                },
-                            )
-
-                            // Video quality dropdown row
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 64.dp)
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                SettingIcon(Icons.Outlined.HighQuality)
-                                Text(
-                                    text = "Default video quality",
-                                    style = type.titleMd,
-                                    color = colors.onSurface,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(horizontal = 16.dp),
-                                )
-
-                                Box {
-                                    Row(
-                                        modifier = Modifier
-                                            .heightIn(min = 48.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(colors.surfaceContainer)
-                                            .clickable { qualityMenuExpanded = true }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Text(
-                                            text = settings.videoQuality.label,
-                                            style = type.labelSm,
-                                            color = colors.onSurface,
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Outlined.KeyboardArrowDown,
-                                            contentDescription = "Choose video quality",
-                                            tint = colors.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-
-                                    DropdownMenu(
-                                        expanded = qualityMenuExpanded,
-                                        onDismissRequest = { qualityMenuExpanded = false },
-                                        containerColor = colors.surfaceContainerLowest,
-                                    ) {
-                                        VideoQuality.entries.forEach { option ->
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(
-                                                        text = option.label,
-                                                        style = type.bodyMd,
-                                                        color = if (option == settings.videoQuality) {
-                                                            colors.primary
-                                                        } else {
-                                                            colors.onSurface
-                                                        },
-                                                    )
-                                                },
-                                                onClick = {
-                                                    qualityMenuExpanded = false
-                                                    onUpdateSettings { it.copy(videoQuality = option) }
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+        item(key = "appearance") {
+            // Wallpaper colors came with Android 12
+            val count = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 2 else 1
+            Section("Appearance") {
+                GroupItem(index = 0, count = count) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        RowTitle("Theme", Sym.Palette)
+                        ThemePicker(settings.themeMode) { mode ->
+                            // An older version of the app only knows light and dark
+                            onUpdateSettings { it.copy(theme = mode, darkMode = mode != ThemeMode.LIGHT) }
                         }
                     }
                 }
-            }
-
-            // Alerts & appearance section
-            item(key = "app_alerts") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Alerts & appearance",
-                        style = type.headlineMd,
-                        color = colors.onSurface,
-                        modifier = Modifier.semantics { heading() },
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = colors.surfaceContainerLowest,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column {
-                            SettingsToggleRow(
-                                title = "Notify when saved",
-                                icon = Icons.Outlined.Notifications,
-                                checked = settings.notifyWhenSaved,
-                                onCheckedChange = { enabled ->
-                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        val hasPermission = ContextCompat.checkSelfPermission(
-                                            context,
-                                            Manifest.permission.POST_NOTIFICATIONS,
-                                        ) == PackageManager.PERMISSION_GRANTED
-                                        if (!hasPermission) {
-                                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                            return@SettingsToggleRow
-                                        }
-                                    }
-                                    onUpdateSettings { it.copy(notifyWhenSaved = enabled) }
-                                },
-                            )
-                            SettingsToggleRow(
-                                title = "Dark mode",
-                                icon = Icons.Outlined.DarkMode,
-                                checked = settings.darkMode,
-                                onCheckedChange = { enabled ->
-                                    onUpdateSettings { it.copy(darkMode = enabled) }
-                                },
-                            )
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                SettingsToggleRow(
-                                    title = "Match wallpaper colors",
-                                    icon = Icons.Outlined.Palette,
-                                    checked = settings.dynamicColor,
-                                    onCheckedChange = { enabled ->
-                                        onUpdateSettings { it.copy(dynamicColor = enabled) }
-                                    },
-                                )
-                            }
-                        }
+                if (count == 2) {
+                    ToggleRow(1, count, "Match wallpaper colors", Sym.Wallpaper, settings.dynamicColor) { on ->
+                        onUpdateSettings { it.copy(dynamicColor = on) }
                     }
                 }
             }
+        }
 
-            item(key = "about") {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = colors.surfaceContainerLowest,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 64.dp)
-                            .clickable(role = Role.Button, onClick = onOpenAbout)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        SettingIcon(Icons.Outlined.Info)
-                        Text(
-                            text = "About Grabbit",
-                            style = type.titleMd,
-                            color = colors.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(appVersion(), style = type.bodySm, color = colors.onSurfaceVariant)
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
+        item(key = "about") {
+            GroupItem(index = 0, count = 1, modifier = Modifier.padding(top = 24.dp), onClick = onOpenAbout) {
+                GrabbitLogo(logo, size = 40.dp)
+                Text("About Grabbit", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(appVersion(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Sym.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
 @Composable
-internal fun SettingIcon(icon: ImageVector) {
-    Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = GrabbitThemeTokens.colors.onSurfaceVariant,
-        modifier = Modifier.size(24.dp),
-    )
+private fun UpdateRow(update: AppUpdate, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    GroupItem(index = 0, count = 1, color = scheme.tertiaryContainer, onClick = onClick) {
+        MorphBlob(MaterialShapes.Sunny, scheme.tertiary) {
+            Icon(Sym.Update, contentDescription = null, tint = scheme.onTertiary, modifier = Modifier.size(22.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Update to ${update.version}",
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = scheme.onTertiaryContainer,
+            )
+            Text(update.sizeLabel, style = MaterialTheme.typography.bodySmall, color = scheme.onTertiaryContainer)
+        }
+        Icon(Sym.ChevronRight, contentDescription = null, tint = scheme.onTertiaryContainer)
+    }
 }
 
 @Composable
-private fun SettingsToggleRow(
-    title: String,
-    icon: ImageVector,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(GroupGap)) {
+        SectionTitle(title, Modifier.padding(top = 24.dp, bottom = 10.dp))
+        content()
+    }
+}
+
+@Composable
+private fun RowTitle(title: String, icon: ImageVector) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        TonalIcon(icon)
+        Text(title, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun ToggleRow(index: Int, count: Int, title: String, icon: ImageVector, checked: Boolean, onChange: (Boolean) -> Unit) {
+    GroupItem(index, count, checked = checked, role = Role.Switch, onClick = { onChange(!checked) }) {
+        TonalIcon(icon)
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+private val ThemeMode.label: String
+    get() = when (this) {
+        ThemeMode.LIGHT -> "Light"
+        ThemeMode.DUSK -> "Dusk"
+        ThemeMode.DARK -> "Dark"
+        ThemeMode.BLACK -> "Black"
+    }
+
+private val ThemeMode.icon: ImageVector
+    get() = when (this) {
+        ThemeMode.LIGHT -> Sym.LightMode
+        ThemeMode.DUSK -> Sym.Dusk
+        ThemeMode.DARK -> Sym.DarkMode
+        ThemeMode.BLACK -> Sym.Contrast
+    }
+
+@Composable
+private fun ThemePicker(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clickable { onCheckedChange(!checked) }
-            .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SettingIcon(icon)
+        ThemeMode.entries.forEach { mode -> ThemeTile(mode, mode == selected, Modifier.weight(1f)) { onSelect(mode) } }
+    }
+}
+
+@Composable
+private fun ThemeTile(mode: ThemeMode, selected: Boolean, modifier: Modifier, onSelect: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val reveal = LocalThemeReveal.current
+    val source = remember { MutableInteractionSource() }
+    var center by remember { mutableStateOf(Offset.Zero) }
+    val corner by animateDpAsState(
+        targetValue = if (selected) 36.dp else 20.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "corner",
+    )
+    val container by animateColorAsState(
+        targetValue = if (selected) scheme.primary else scheme.surfaceContainerHighest,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "tile",
+    )
+    val content = if (selected) scheme.onPrimary else scheme.onSurfaceVariant
+    Column(
+        modifier = modifier
+            .heightIn(min = 76.dp)
+            .onGloballyPositioned { center = it.boundsInWindow().center }
+            .pressable(source, RoundedCornerShape(corner.coerceAtLeast(0.dp)))
+            .background(container)
+            .selectable(selected, source, ripple(), role = Role.RadioButton) { if (!selected) reveal(center, onSelect) }
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+    ) {
+        Icon(mode.icon, contentDescription = null, tint = content, modifier = Modifier.size(24.dp))
         Text(
-            text = title,
-            style = GrabbitThemeTokens.typography.titleMd,
-            color = GrabbitThemeTokens.colors.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        GrabbitSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            label = title,
+            text = mode.label,
+            style = if (selected) MaterialTheme.typography.labelLargeEmphasized else MaterialTheme.typography.labelLarge,
+            color = content,
+            maxLines = 1,
         )
     }
 }

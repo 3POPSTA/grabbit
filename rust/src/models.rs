@@ -19,6 +19,15 @@ pub enum VideoQuality {
     SmallerFile,
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ThemeMode {
+    Light,
+    Dusk,
+    Dark,
+    Black,
+}
+
 impl VideoQuality {
     pub fn max_short_side(self) -> i32 {
         match self {
@@ -341,6 +350,8 @@ pub struct Settings {
     pub video_quality: VideoQuality,
     pub notify_when_saved: bool,
     pub dark_mode: bool,
+    /// Unset until the user picks one; `dark_mode` decides until then.
+    pub theme: Option<ThemeMode>,
     pub dynamic_color: bool,
     pub auto_scroll: bool,
 }
@@ -354,6 +365,7 @@ impl Default for Settings {
             video_quality: VideoQuality::ClearHd,
             notify_when_saved: true,
             dark_mode: false,
+            theme: None,
             dynamic_color: false,
             auto_scroll: false,
         }

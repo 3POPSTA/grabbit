@@ -17,17 +17,17 @@
 
 | Grab | Choose files | Choose a quality |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/home.png" width="230" alt="Grab screen with a link box and recent grabs"> | <img src="docs/screenshots/files.png" width="230" alt="Twelve pictures found at one link, with three of them ticked"> | <img src="docs/screenshots/quality.png" width="230" alt="Choosing a quality before downloading"> |
+| <img src="docs/screenshots/home.png" width="230" alt="Grab screen with a link box and recent grabs"> | <img src="docs/screenshots/files.png" width="230" alt="Six pictures found at one link, with three of them ticked"> | <img src="docs/screenshots/quality.png" width="230" alt="Choosing a quality before downloading"> |
 
 | Status | Status preview | Downloads |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/status.png" width="230" alt="Status tab with two statuses in each row"> | <img src="docs/screenshots/status-preview.png" width="230" alt="A status playing, with a round download button at the bottom right"> | <img src="docs/screenshots/downloads.png" width="230" alt="Downloads screen"> |
+| <img src="docs/screenshots/status.png" width="230" alt="Status tab with two statuses in each row"> | <img src="docs/screenshots/status-preview.png" width="230" alt="A status open full screen, just saved to Downloads"> | <img src="docs/screenshots/downloads.png" width="230" alt="Downloads screen"> |
 
 | Player | Settings | About |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/player.png" width="230" alt="Full-screen player"> | <img src="docs/screenshots/settings.png" width="230" alt="Settings screen in dark mode"> | <img src="docs/screenshots/about.png" width="230" alt="About screen with the version, links and privacy"> |
+| <img src="docs/screenshots/player.png" width="230" alt="Full-screen player"> | <img src="docs/screenshots/settings.png" width="230" alt="Settings screen in the Dark theme"> | <img src="docs/screenshots/about.png" width="230" alt="About screen with the version, links and privacy"> |
 
-<div align="center"><sub>Big Buck Bunny © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. The other pictures were drawn for these screenshots.</sub></div>
+<div align="center"><sub>Big Buck Bunny and Sintel © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. The other pictures were drawn for these screenshots.</sub></div>
 
 ## Features
 
@@ -40,7 +40,7 @@
 - **Whole pictures:** the player shows every video and image in full. Pinch out to fill the screen.
 - **WhatsApp statuses:** the Status tab lists the statuses you have watched, with filters for videos and images. Tap one to play it without saving it, and download only the ones you want to keep. Choose the WhatsApp folder once to give Grabbit access.
 - **Your files:** search, filter, rename, share and delete. On Android 10 and newer, each file is also copied to a Grabbit folder in your phone's Movies, Music or Pictures.
-- **Your look:** light, dark or colours matched to your wallpaper (Android 12+).
+- **Your look:** light, dusk, dark or black, in Grabbit's colours or matched to your wallpaper (Android 12+).
 - **Updates itself:** Grabbit tells you when a new version is out and installs it when you tap Update. Choose Later and it waits in Settings.
 - **No ads, no account and no tracking.** Settings → About Grabbit shows the version, the privacy notes and the licences.
 
@@ -113,8 +113,8 @@ app/src/main/java/com/grabbit/downloader/
     ├── GrabbitViewModel.kt
     ├── screens/           Grab, Status, Downloads, Settings and About
     ├── player/            Full-screen scrolling player
-    ├── components/        Link picker, update sheet, menus, cards, navigation
-    └── theme/             Colours, type and dynamic colour
+    ├── components/        Link picker, sheets, rows, buttons, navigation
+    └── theme/             Colours, type, icons and motion
 app/src/test/              Unit tests for the screens
 ```
 
@@ -126,7 +126,7 @@ The engine is written in Rust. The screens, player, notifications and gallery de
 
 ## Build from source
 
-You need JDK 17 or newer, the Android SDK (platform 36), NDK 28.2.13676358 and [Rust](https://rustup.rs) with the Android targets. On Windows, Rust also needs a C compiler for your computer, such as the Visual Studio build tools.
+You need JDK 17 or newer, the Android SDK (platform 37), NDK 28.2.13676358 and [Rust](https://rustup.rs) with the Android targets. On Windows, Rust also needs a C compiler for your computer, such as the Visual Studio build tools.
 
 Add the Android targets once:
 
@@ -169,4 +169,4 @@ Only download media that you own or have permission to save, and follow the term
 
 ## Licence
 
-[GNU GPL v3.0](LICENSE), the same licence as youtubedl-android, whose Python and FFmpeg programs Grabbit carries. The bundled fonts (Archivo, Public Sans and JetBrains Mono) are under the SIL Open Font License.
+[GNU GPL v3.0](LICENSE), the same licence as youtubedl-android, whose Python and FFmpeg programs Grabbit carries. The bundled fonts (Google Sans Flex and Public Sans) are under the SIL Open Font License.

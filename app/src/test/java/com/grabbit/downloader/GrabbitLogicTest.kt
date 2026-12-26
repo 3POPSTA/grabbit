@@ -1,9 +1,11 @@
 package com.grabbit.downloader
 
+import com.grabbit.downloader.data.AppSettings
 import com.grabbit.downloader.data.MainTab
 import com.grabbit.downloader.data.MediaCategory
 import com.grabbit.downloader.data.PersistedAppState
 import com.grabbit.downloader.data.SavedMediaItem
+import com.grabbit.downloader.data.ThemeMode
 import com.grabbit.downloader.data.VideoQuality
 import com.grabbit.downloader.data.formatDuration
 import com.grabbit.downloader.ui.GrabbitUiState
@@ -62,5 +64,14 @@ class GrabbitLogicTest {
         assertEquals(VideoQuality.SMALLER_FILE, state.settings.videoQuality)
         assertEquals("Paused (40%)", state.activeTransfers.single().statusText)
         assertEquals("2:45", formatDuration(165))
+    }
+
+    @Test
+    fun themeOfOlderVersionsIsKept_untilOneIsChosen() {
+        assertEquals(ThemeMode.LIGHT, AppSettings().themeMode)
+        assertEquals(ThemeMode.DARK, AppSettings(darkMode = true).themeMode)
+        assertEquals(ThemeMode.BLACK, AppSettings(darkMode = true, theme = ThemeMode.BLACK).themeMode)
+        val json = Json { encodeDefaults = true }
+        assertEquals(ThemeMode.DUSK, json.decodeFromString<AppSettings>(json.encodeToString(AppSettings(theme = ThemeMode.DUSK))).themeMode)
     }
 }

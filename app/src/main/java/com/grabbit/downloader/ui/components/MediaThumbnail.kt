@@ -1,14 +1,15 @@
 package com.grabbit.downloader.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,13 +23,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.grabbit.downloader.data.MediaCategory
 import com.grabbit.downloader.data.MediaThumbnailHelper
-import com.grabbit.downloader.ui.theme.GrabbitThemeTokens
+import com.grabbit.downloader.data.SavedMediaItem
+import com.grabbit.downloader.data.TransferItem
+import com.grabbit.downloader.data.formatDuration
+import com.grabbit.downloader.ui.theme.tabular
+
+/** Behind white marks on a picture, whatever the picture looks like. */
+val PictureScrim = Color.Black.copy(alpha = 0.7f)
 
 @Composable
 fun rememberMediaThumbnail(
@@ -45,134 +53,84 @@ fun rememberMediaThumbnail(
 
     LaunchedEffect(id, localFilePath, thumbnailPath, thumbnailUrl, sourceUrl) {
         if (bitmap == null) {
-            val cached = MediaThumbnailHelper.getMemoryCached(id)
-            if (cached != null) {
-                bitmap = cached.asImageBitmap()
-            } else {
-                bitmap = MediaThumbnailHelper.loadOrGenerateBitmap(
+            bitmap = (
+                MediaThumbnailHelper.getMemoryCached(id) ?: MediaThumbnailHelper.loadOrGenerateBitmap(
                     context = context,
                     id = id,
                     localFilePath = localFilePath,
                     thumbnailPath = thumbnailPath,
                     thumbnailUrl = thumbnailUrl,
                     sourceUrl = sourceUrl,
+                )
                 )?.asImageBitmap()
-            }
         }
     }
     return bitmap
 }
 
+/** The picture of a file, or the icon of its type. Decorative: the name of the file is always beside it. */
 @Composable
-fun MediaThumbnail(
-    id: String,
-    title: String,
+fun Artwork(
+    picture: ImageBitmap?,
     category: MediaCategory,
-    localFilePath: String,
-    thumbnailPath: String,
-    thumbnailUrl: String,
-    sourceUrl: String,
-    size: Dp,
-    cornerRadius: Dp,
-    iconSize: Dp,
-    fallbackIconTint: Color,
     modifier: Modifier = Modifier,
-    width: Dp = size,
-    height: Dp = size,
-    durationText: String = "",
-    showCategoryBadge: Boolean = true,
+    iconSize: Dp = 28.dp,
+    durationSeconds: Int = 0,
 ) {
-    val colors = GrabbitThemeTokens.colors
-    val type = GrabbitThemeTokens.typography
-    val shape = RoundedCornerShape(cornerRadius)
-    val categoryIcon = category.icon
-    val imageBitmap = rememberMediaThumbnail(
-        id = id,
-        localFilePath = localFilePath,
-        thumbnailPath = thumbnailPath,
-        thumbnailUrl = thumbnailUrl,
-        sourceUrl = sourceUrl,
-    )
-
-    if (imageBitmap != null) {
-        Box(
-            modifier = modifier
-                .size(width = width, height = height)
-                .clip(shape)
-                .background(colors.surfaceContainer),
-        ) {
+    Box(
+        modifier = modifier.background(if (picture == null) category.container else MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (picture == null) {
+            Icon(category.icon, contentDescription = null, tint = category.onContainer, modifier = Modifier.size(iconSize))
+        } else {
+            // A picture that was already in memory is there at once; one that had to be loaded fades in
+            val shown = remember { Animatable(0f) }
+            val spec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            LaunchedEffect(Unit) { shown.animateTo(1f, spec) }
             Image(
-                bitmap = imageBitmap,
-                contentDescription = "${category.label} thumbnail for $title",
+                bitmap = picture,
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = shown.value },
             )
-            if (durationText.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.76f))
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
-                    Text(
-                        text = durationText,
-                        style = type.tabularBadge,
-                        color = Color.White,
-                        maxLines = 1,
-                    )
-                }
-            } else if (showCategoryBadge) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.68f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = categoryIcon,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            }
         }
-    } else {
-        Box(
-            modifier = modifier
-                .size(width = width, height = height)
-                .clip(shape)
-                .background(category.container),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = categoryIcon,
-                contentDescription = category.label,
-                tint = fallbackIconTint,
-                modifier = Modifier.size(iconSize),
+        if (durationSeconds > 0) {
+            Text(
+                text = formatDuration(durationSeconds),
+                style = MaterialTheme.typography.labelSmall.tabular(),
+                color = Color.White,
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(PictureScrim)
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
             )
-            if (durationText.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(colors.surfaceContainerHigh)
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                ) {
-                    Text(
-                        text = durationText,
-                        style = type.tabularBadge,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
         }
     }
 }
+
+private fun frame(width: Dp, height: Dp) = Modifier
+    .size(width, height)
+    .clip(RoundedCornerShape(minOf(width, height) * 0.24f))
+
+@Composable
+fun SavedArtwork(item: SavedMediaItem, width: Dp, height: Dp) {
+    val picture = rememberMediaThumbnail(item.id, item.localFilePath, item.thumbnailPath, item.thumbnailUrl, item.sourceUrl)
+    Artwork(picture, item.category, frame(width, height), durationSeconds = item.durationSeconds)
+}
+
+@Composable
+fun TransferArtwork(item: TransferItem, size: Dp) {
+    val picture = rememberMediaThumbnail(item.id, item.localFilePath, item.thumbnailPath, item.thumbnailUrl, item.sourceUrl)
+    Artwork(picture, item.category, frame(size, size))
+}
+
+/** The picture of something that is not downloaded yet. */
+@Composable
+fun rememberPreview(key: String, thumbnailUrl: String, sourceUrl: String = ""): ImageBitmap? =
+    rememberMediaThumbnail("preview_${key.hashCode()}", "", "", thumbnailUrl, sourceUrl)

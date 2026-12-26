@@ -39,7 +39,7 @@ enum class StatusAccess {
 
 data class GrabbitUiState(
     val selectedTab: MainTab = MainTab.HOME,
-    val freeStorageLabel: String = "0.0 GB left",
+    val freeStorageLabel: String = "",
     val urlInput: String = "",
     val vaultSearchQuery: String = "",
     val vaultFilter: VaultFilter = VaultFilter.ALL,

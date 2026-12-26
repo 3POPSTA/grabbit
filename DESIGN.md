@@ -1,115 +1,118 @@
 ---
 name: Grabbit
-description: Poster-led, flat, bold media downloader for Android built with Jetpack Compose and Material 3.
+description: Tactile, picture-led media downloader for Android, built with Jetpack Compose and Material 3 Expressive.
 colors:
-  play-red: "#D6153F"
-  play-red-wash: "#FFE3E8"
-  play-red-ink: "#8E0B28"
-  midnight: "#0F0F23"
-  ground: "#F7F7F9"
-  card: "#FFFFFF"
-  control: "#E9E9EF"
-  ink: "#0F0F23"
-  ink-muted: "#56566B"
-  paused-amber: "#8A4B00"
-  music-violet: "#5B3FD6"
-  music-violet-wash: "#EBE7FF"
-  image-blue: "#0B5FB3"
-  image-blue-wash: "#DEEDFD"
-  danger: "#B3261E"
-  danger-wash: "#FCE4E2"
-  dark-play-red: "#FF5C78"
-  dark-play-red-wash: "#4A1522"
-  dark-play-red-ink: "#FFD9DF"
-  dark-midnight: "#1A1A26"
-  dark-ground: "#0A0A10"
-  dark-card: "#15151E"
-  dark-control: "#262633"
-  dark-ink: "#F8FAFC"
-  dark-ink-muted: "#A9AFC0"
-  dark-paused-amber: "#F6B65C"
-  dark-music-violet: "#B7A6FF"
-  dark-music-violet-wash: "#2B2350"
-  dark-image-blue: "#86BDF8"
-  dark-image-blue-wash: "#12304F"
-  dark-danger: "#FFB4AB"
-  dark-danger-wash: "#5A1717"
+  brand-red: "#D6153F"
+  primary: "#4C4ECD"
+  on-primary: "#FBF7FF"
+  secondary-container: "#E2E0F9"
+  tertiary-container: "#CCFE82"
+  on-tertiary-container: "#406200"
+  error: "#A8364B"
+  surface: "#FCF8FE"
+  surface-container: "#F0ECF6"
+  surface-container-high: "#EAE7F1"
+  surface-container-highest: "#E4E1ED"
+  on-surface: "#32323B"
+  on-surface-variant: "#5F5E68"
+  dark-primary: "#C0C1FF"
+  dark-on-primary: "#2A29AD"
+  dark-secondary-container: "#393A4D"
+  dark-tertiary-container: "#CAFB80"
+  dark-error: "#F97386"
+  dark-surface: "#0E0E12"
+  dark-surface-container: "#191920"
+  dark-surface-container-high: "#1F1F26"
+  dark-surface-container-highest: "#25252E"
+  dark-on-surface: "#E7E4F0"
+  dark-on-surface-variant: "#ACAAB5"
 typography:
-  display: { fontFamily: "Archivo", fontSize: "30px", fontWeight: 700, lineHeight: "36px", letterSpacing: "-0.6px" }
-  headline: { fontFamily: "Archivo", fontSize: "22px", fontWeight: 700, lineHeight: "28px", letterSpacing: "-0.3px" }
-  title: { fontFamily: "Archivo", fontSize: "16px", fontWeight: 600, lineHeight: "22px", letterSpacing: "-0.1px" }
+  screen-title: { fontFamily: "Google Sans Flex", fontSize: "32px", fontWeight: 800, lineHeight: "40px", letterSpacing: "-0.3px" }
+  sheet-title: { fontFamily: "Google Sans Flex", fontSize: "24px", fontWeight: 700, lineHeight: "32px" }
+  section-title: { fontFamily: "Google Sans Flex", fontSize: "20px", fontWeight: 700, lineHeight: "28px" }
+  row-title: { fontFamily: "Google Sans Flex", fontSize: "16px", fontWeight: 500, lineHeight: "22px" }
   body: { fontFamily: "Public Sans", fontSize: "16px", fontWeight: 400, lineHeight: "24px" }
-  body-sm: { fontFamily: "Public Sans", fontSize: "13px", fontWeight: 400, lineHeight: "18px" }
-  label-lg: { fontFamily: "Public Sans", fontSize: "16px", fontWeight: 600, lineHeight: "20px" }
-  label-sm: { fontFamily: "Public Sans", fontSize: "13px", fontWeight: 600, lineHeight: "17px" }
-  mono-sm: { fontFamily: "JetBrains Mono", fontSize: "12.5px", fontWeight: 500, lineHeight: "18px", fontFeature: "tnum" }
-  tabular-badge: { fontFamily: "JetBrains Mono", fontSize: "12px", fontWeight: 500, lineHeight: "16px", fontFeature: "tnum" }
-rounded: { xs: "8px", sm: "12px", md: "18px", lg: "24px", xl: "28px", full: "999px" }
-spacing: { xs: "4px", sm: "8px", md: "12px", base: "16px", lg: "20px", xl: "28px", touch-min: "48px" }
+  body-sm: { fontFamily: "Public Sans", fontSize: "12.5px", fontWeight: 400, lineHeight: "17px" }
+rounded: { inner: "4px", tile: "16px", group: "20px", dock: "28px", panel: "36px", full: "999px" }
+spacing: { group-gap: "2px", sm: "8px", md: "12px", base: "16px", lg: "24px", xl: "32px", touch-min: "48px" }
 ---
 
 # Design System: Grabbit
 
 ## Overview
 
-**Creative North Star: "The Poster Shelf"**
-
-The user's own pictures are the loudest thing on screen. Everything around them is flat and neutral, and one red marks the next thing to tap. The direction comes from the ui-ux-pro-max matches for file transfer (flat, neutral, color-coded file types) and video streaming (poster-led, midnight and play red).
+The user's own pictures are the loudest thing on screen. Everything around them is a quiet tonal surface that answers to the touch: it gives way under a finger, and small badges change shape when their state changes. The system follows Material 3 Expressive; the code is in `ui/theme` and `ui/components`.
 
 ## Brand
 
-Grabbit is grab + rabbit. The logo is a rabbit whose nose is a download arrow, one color with the eyes and arrow cut out. It appears on the launcher, notifications, Grab screen title, tablet rail and About page. "Grab" is the word for starting and following a download; errors and settings stay in plain words.
+Grabbit is grab + rabbit. The logo is a rabbit whose nose is a download arrow, white on Brand Red (`#D6153F`). The red belongs to the logo and the launcher icon only, and is the same in every theme. "Grab" is the word for starting and following a download; errors and settings stay in plain words.
 
 ## Colors
 
-- **Play Red** (`#D6153F` light / `#FF5C78` dark): the primary action, active progress, the selected tab and video.
-- **Midnight** (`#0F0F23` light / `#1A1A26` dark): the Save panel on the Grab screen. Selected filters use the strongest neutral: midnight in light, near-white in dark.
-- **Media types:** video is red, music is violet (`#5B3FD6` light / `#B7A6FF` dark), images are blue (`#0B5FB3` light / `#86BDF8` dark). Always paired with an icon or format name, never color alone.
-- **Paused Amber** (`#8A4B00` light / `#F6B65C` dark): paused and waiting for Wi-Fi.
-- **Danger** (`#B3261E` light / `#FFB4AB` dark): failures and Delete.
-- **Neutrals:** ground (`#F7F7F9` light / `#0A0A10` dark), card (`#FFFFFF` light / `#15151E` dark), control (`#E9E9EF` light / `#262633` dark), text (`#0F0F23` light / `#F8FAFC` dark), muted text (`#56566B` light / `#A9AFC0` dark).
+Both schemes come from Material Color Utilities (spec 2025, tonal spot) with the seeds `#6366F1` and `#A3E635`. They are written out in `Color.kt`.
 
-All text pairs measure at least 4.5:1 in both themes. Icons and control shapes measure at least 3:1. With "Match wallpaper colors" on, Android supplies every color except success, music and image.
+- **Indigo (primary):** the main action, progress, whatever is switched on.
+- **Lime (tertiary container):** music, and an app update that is waiting.
+- **Media types:** video is the primary container, music the tertiary container, images the secondary container. Always with an icon or a name, never color alone.
+- **Error:** failures and Delete.
+
+| Theme | How it is made |
+|---|---|
+| Light | the light scheme |
+| Dusk | the dark scheme with its surfaces lifted 5 to 9% towards the text color |
+| Dark | the dark scheme |
+| Black | the dark scheme on pure black; the dock gets a 1dp outline, because a shadow cannot be seen |
+
+"Match wallpaper colors" (Android 12+) replaces the scheme and still goes through the same four themes. Text pairs measure at least 4.5:1.
 
 ## Typography
 
-Archivo for titles, Public Sans for reading and buttons, JetBrains Mono only for figures that change or line up: free space, live progress, durations and format badges. Body text and buttons are 16sp; nothing is below 12sp.
+Google Sans Flex for titles, rows and buttons; Public Sans for everything that is read. The heavier *Emphasized* styles are only for titles, the selected tab and the main action. Figures that change on screen use `tabular()`. Nothing is below 12sp.
 
 ## Layout
 
-- **Phones (under 600dp):** bottom navigation, 16dp margins.
-- **Tablets and foldables (600dp and up):** 88dp navigation rail, 28dp margins, content capped at 720dp (880dp for Downloads, in two columns). The title shares the content's column.
-- 28dp between sections, 12dp inside a group.
-- Each screen has one 30sp title in the top bar and never repeats it below.
+- **Under 600dp wide:** a floating dock, 16dp margins. The dock slides away while scrolling down and stays when a screen reader is on.
+- **600dp and up:** a navigation rail, 24dp margins. Text stays within 840dp, lists of pictures within 1200dp, sheets within 640dp. Downloads uses two columns from 720dp.
+- Each screen has one title. It scrolls with the content.
 
-## Elevation and shape
+## Shape
 
-No shadows, card borders or divider lines. Surfaces separate by tone and spacing. Outlines appear only for focus and selection. Badges 8dp, thumbnails 12 to 16dp, fields and buttons 18dp (16dp in dialogs), cards 24dp, sheets, dialogs and the Save panel 28dp.
+- **Groups:** related rows sit together with 20dp outer corners, 4dp inner corners and a 2dp gap. No divider lines, no cards inside cards.
+- **Pictures:** corners are 24% of the shorter side, without a frame.
+- **Polygons:** only for the logo, sheet badges, state badges and the picture of an empty screen. Never behind text.
+- Only the dock and messages float, both at 6dp.
+
+## Motion
+
+- All movement takes its spec from `MaterialTheme.motionScheme`: spatial springs for position and shape, effects specs for color and fading.
+- `springClick` is the press for rows and tiles: 94% size, ripple and a haptic tick.
+- `reveal(index)` lets the first eight rows rise into place once.
+- Changing the theme opens the new one as a circle from the tapped tile.
+- With animations switched off in Android, everything changes at once. Phones with little memory skip the decorative part (`LocalCalm`).
+- A polygon that does not move is drawn with `polygonBackground`. Drawing it as a path holds up the first screen after a start.
 
 ## Components
 
-- **Save panel:** midnight block with a 64dp link field, an icon-only Paste (becomes Clear) and a 60dp red Grab it.
-- **Grabbing now:** only while downloading. Thumbnail, title, 48dp round Pause/Resume and Cancel, 10dp progress bar, live status line.
+- **Link card:** a pill field with Paste (Clear once something is in it), and the 56dp Grab it.
+- **Grabbing now:** only while downloading. Picture, title, live status, wavy progress, Pause or Resume and Cancel.
 - **Recent grabs:** only when something is saved. The three newest, in the same rows as Downloads.
-- **Downloads row:** its own card, 128×72dp picture, title, format badge and size, then source and date.
-- **Status tab:** All, Videos and Images pills above 3:4 pictures, newest first, two in a row (four on wide screens). A tap plays the status without saving it; the red arrow on the picture saves it and becomes a check. Before access is given, one button opens the folder picker.
-- **Quality picker:** opens on tap, shows progress until the real qualities are known, then two columns of tiles. Pictures get one column with previews.
-- **File picker:** the same sheet when there is more than one file. Files of one post are square tiles with a check mark, type icon and quality; separate links and playlist items are rows with their names. A post is fully ticked at first, except its sound; web pages and long playlists start empty. The button says how many will be downloaded. Links still being looked up show a bar in their place, and a failed one shows Try again.
-- **Update sheet:** logo, version, size, up to six points of what is new, then one Update button and Later. While downloading, a progress line and Stop. An update that was put off is a red-tinted row at the top of Settings and a badge on its tab.
-- **Navigation:** four tabs, wash pill on the selected one. The active count appears on Grab; a waiting app update puts a 1 on Settings.
-- **About:** opens from the last card in Settings, with a back arrow in the title bar. The 72dp logo, version and maker come first, then one card of links, short privacy and responsible-use notes, and the open-source list.
-- **Player:** a full-screen vertical feed of the list it was opened from; every file is shown whole on black (in a centred 9:16 column on wide screens). Back, name, source and the 3 dots sit at the top; only the progress line is at the bottom. Swipe for the next file, tap to pause, hold for 2×, double-tap a side to skip 5 seconds, pinch out to fill the screen or in to see the whole picture again. Everything else is in the 3-dots sheet: Share, Details, Speed, Auto scroll, Delete. A WhatsApp status also has a round 56dp red download button, icon only, at the right above the progress line; it turns into a spinner and then a grey check. It hides while 2× is held, and its sheet has only Speed and Auto scroll.
+- **Downloads:** search and filters appear once something is saved. A row has a 104×64dp picture, title, source, size and date.
+- **Status:** All, Videos and Images above 3:4 pictures. A tap plays the status without saving it; the badge on the picture saves it and turns into a check. Before access is given, one button opens the folder picker.
+- **Settings:** "Saving & playback", then "Appearance" with the four themes as tiles, then About.
+- **Sheets:** badge and title, then grouped rows. Options, rename, details, qualities, files and updates are all sheets; there are no dialogs. Delete asks for a second tap.
+- **Link picker:** progress until the real qualities or files are known. Files of one post are square tiles; separate links and playlist items are rows. A post is fully ticked at first, except its sound; web pages and long playlists start empty. The button says how many will be downloaded, and a failed link shows Try again.
+- **Update:** a lime row at the top of Settings and a badge on its tab. The sheet has version, size, what is new, Update and Later.
+- **Player:** a full-screen vertical feed on black, dark in every theme. Swipe for the next file, tap to pause, hold for 2×, double-tap a side to skip 5 seconds, pinch to fill the screen. The rest is in the 3-dots sheet.
 
 ## Do
 
-- Keep touch targets at 48×48dp or more with 8dp between them.
-- Take every color from `GrabbitThemeTokens.colors` (the player uses `DarkGrabbitPalette`).
-- Keep motion between 140 and 200ms and tied to a change of state.
-- Call `SheetSystemBars()` in every bottom sheet and keep `DarkSystemBars()` in the player.
+- Keep touch targets at 48×48dp or more.
+- Take every color from `MaterialTheme.colorScheme` and every icon from `Sym` (Material Symbols Rounded).
+- Give a group its rows through `GroupItem(index, count)`.
 
 ## Don't
 
 - Add helper text, slogans or lists of supported sites.
-- Show empty sections or a number on the Downloads tab.
+- Show empty sections, or the same figure in two places.
 - Tint, blur or cover the user's pictures beyond the duration and type marks.
-- Add gradients, shadows, all-caps labels or cards inside cards.
+- Add gradients outside the player, all-caps labels or a second main action.

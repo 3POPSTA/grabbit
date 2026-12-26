@@ -24,6 +24,18 @@ enum class VideoQuality(val label: String) {
 }
 
 @Serializable
+enum class ThemeMode {
+    LIGHT,
+
+    /** Dark, but soft. */
+    DUSK,
+    DARK,
+
+    /** Black pixels are off on an OLED screen. */
+    BLACK,
+}
+
+@Serializable
 enum class TransferStatus {
     ACTIVE,
     PAUSED,
@@ -174,10 +186,15 @@ data class AppSettings(
     val keepMusicPlaying: Boolean = true,
     val videoQuality: VideoQuality = VideoQuality.CLEAR_HD,
     val notifyWhenSaved: Boolean = true,
+    /** What versions before 1.4 stored. It decides until a [theme] is chosen. */
     val darkMode: Boolean = false,
+    val theme: ThemeMode? = null,
     val dynamicColor: Boolean = false,
     val autoScroll: Boolean = false,
-)
+) {
+    val themeMode: ThemeMode
+        get() = theme ?: if (darkMode) ThemeMode.DARK else ThemeMode.LIGHT
+}
 
 @Serializable
 data class PersistedAppState(

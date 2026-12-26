@@ -6,6 +6,7 @@ import java.util.Locale
 
 object StorageHelper {
 
+    /** Empty when the phone does not say. */
     fun getAvailableStorageLabel(): String {
         return try {
             val stat = StatFs(Environment.getDataDirectory().path)
@@ -13,7 +14,7 @@ object StorageHelper {
             val availableGb = availableBytes / (1024.0 * 1024.0 * 1024.0)
             String.format(Locale.US, "%.1f GB left", availableGb)
         } catch (_: Exception) {
-            "18.4 GB left"
+            ""
         }
     }
 }

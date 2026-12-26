@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Four themes: Light, Dusk, Dark and Black. A phone that used dark mode stays dark.
+
+### Changed
+
+- A new look for every screen, sheet and the player: grouped rows, new colors and type, and controls that move under your finger. Android's setting to remove animations is respected.
+- The tabs sit in a floating bar that makes room while you scroll down.
+- Renaming, details and the file menu open as sheets instead of pop-up windows.
+- Settings are in two groups, and the default video quality is one tap instead of a menu.
+- Search and filters appear in Downloads once something is saved.
+
+### Removed
+
+- The second storage display. Free space is shown on the Grab tab.
+
 ## 1.3.0 (2026-12-26)
 
 ### Added
