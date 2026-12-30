@@ -19,6 +19,8 @@ use std::time::{Duration, Instant, SystemTime};
 const CACHE_FOR: Duration = Duration::from_secs(10 * 60);
 const CACHE_ENTRIES: usize = 24;
 const INFO_FILE_MAX_AGE: Duration = Duration::from_secs(30 * 60);
+/// Nearly every image tells its size in here. Only one with a long preamble is asked for more.
+const IMAGE_START_BYTES: u64 = 16 << 10;
 const IMAGE_HEADER_BYTES: u64 = 128 << 10;
 const MAX_IMAGE_PROBES: usize = 35;
 const PROBES_AT_ONCE: usize = 6;
@@ -536,12 +538,16 @@ fn nothing_found(url: &str, resolved: &str) -> Analysis {
 }
 
 fn from_page(base: &Analysis, page: Scraped) -> Analysis {
-    let images = verify_images(page.images.iter().map(|image| vec![image.clone()]).collect(), &page.page_url);
+    // Two questions to the network that do not depend on each other
+    let (images, stream) = std::thread::scope(|scope| {
+        let stream = page.has_media().then(|| scope.spawn(|| page_stream(&page)));
+        let images = verify_images(page.images.iter().map(|image| vec![image.clone()]).collect(), &page.page_url);
+        (images, stream.map(|asked| asked.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))))
+    });
     if !page.has_media() && images.len() > 1 {
         let title = page.title.clone().unwrap_or_else(|| base.title.clone());
         return photo_analysis(Analysis { title, scraped_referer: page.page_url.clone(), ..base.clone() }, images, false);
     }
-    let stream = page.has_media().then(|| page_stream(&page));
     let (mut videos, mut audios) = (Vec::new(), Vec::new());
     match page.category {
         Category::Music => audios.extend(stream),
@@ -722,8 +728,16 @@ impl ImageProbe {
 
 /// Reads just the start of an image: enough to know that it is one, and its real size.
 fn probe_image(url: &str, referer: &str) -> Option<ImageProbe> {
+    let probe = probe_image_start(url, referer, IMAGE_START_BYTES)?;
+    if probe.width > 0 || (1..=IMAGE_START_BYTES as i64).contains(&probe.bytes) {
+        return Some(probe);
+    }
+    probe_image_start(url, referer, IMAGE_HEADER_BYTES).or(Some(probe))
+}
+
+fn probe_image_start(url: &str, referer: &str, wanted: u64) -> Option<ImageProbe> {
     let fetch = || -> io::Result<Option<ImageProbe>> {
-        let response = http::get(url, referer, Some((0, Some(IMAGE_HEADER_BYTES - 1))))?;
+        let response = http::get(url, referer, Some((0, Some(wanted - 1))))?;
         let content_type = response.content_type();
         let final_url = response.url.clone();
         let unnamed_type = content_type.contains("octet-stream") || content_type.trim().is_empty();
@@ -733,7 +747,7 @@ fn probe_image(url: &str, referer: &str) -> Option<ImageProbe> {
             return Ok(None);
         }
         let bytes = response.full_size();
-        let start = response.read_up_to(IMAGE_HEADER_BYTES as usize)?;
+        let start = response.read_up_to(wanted as usize)?;
         let size = imagesize::blob_size(&start).ok();
         Ok(Some(ImageProbe {
             url: final_url,

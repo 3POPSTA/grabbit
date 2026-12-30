@@ -20,8 +20,8 @@ android {
         applicationId = "com.grabbit.downloader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.4.0"
+        versionCode = 7
+        versionName = "1.5.0"
 
         // Where the app looks for its own updates. Can point at a local server to try them out.
         val feed = providers.gradleProperty("grabbit.updateFeed")
@@ -79,6 +79,8 @@ android {
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            // The same licence once per library, and descriptions for Kotlin reflection. The About page names the licences
+            excludes += setOf("/META-INF/androidx/**/LICENSE.txt", "/META-INF/*.version", "/kotlin/**", "/DebugProbesKt.bin")
         }
     }
 }

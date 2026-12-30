@@ -58,7 +58,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.grabbit.downloader.data.MainTab
 import com.grabbit.downloader.data.MediaShareHelper
 import com.grabbit.downloader.data.SavedMediaItem
+import com.grabbit.downloader.data.SourceLibrary
 import com.grabbit.downloader.data.ThemeMode
+import com.grabbit.downloader.data.bySource
 import com.grabbit.downloader.ui.GrabbitViewModel
 import com.grabbit.downloader.ui.components.DetailsSheet
 import com.grabbit.downloader.ui.components.DockSpace
@@ -73,10 +75,13 @@ import com.grabbit.downloader.ui.player.ReelsPlayer
 import com.grabbit.downloader.ui.screens.AboutScreen
 import com.grabbit.downloader.ui.screens.GrabScreen
 import com.grabbit.downloader.ui.screens.SettingsScreen
+import com.grabbit.downloader.ui.screens.SourceScreen
 import com.grabbit.downloader.ui.screens.StatusScreen
 import com.grabbit.downloader.ui.screens.VaultScreen
 import com.grabbit.downloader.ui.theme.GrabbitTheme
 import com.grabbit.downloader.ui.theme.ThemeRevealHost
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -95,8 +100,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && !fromRecents) handleIncomingIntent(intent)
 
         setContent {
-            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            val settings = uiState.appState.settings
+            // Only the settings: the rest changes many times a second while something downloads
+            val settings by remember { viewModel.uiState.map { it.appState.settings }.distinctUntilChanged() }
+                .collectAsStateWithLifecycle(viewModel.uiState.value.appState.settings)
             ThemeRevealHost(settings.themeMode) {
                 GrabbitTheme(settings.themeMode, settings.dynamicColor) {
                     GrabbitApp(
@@ -130,8 +136,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** What fills the screen: a tab, or the page behind the last row of Settings. */
-private enum class Page { GRAB, STATUS, DOWNLOADS, SETTINGS, ABOUT }
+/** What fills the screen: a tab, or a page opened from one. */
+private enum class Page { GRAB, SOURCE, STATUS, DOWNLOADS, SETTINGS, ABOUT }
 
 private val MainTab.page: Page
     get() = when (this) {
@@ -140,6 +146,9 @@ private val MainTab.page: Page
         MainTab.DOWNLOADS -> Page.DOWNLOADS
         MainTab.SETTINGS -> Page.SETTINGS
     }
+
+/** [source] says whose files [Page.SOURCE] shows. It stays known while that page is on its way out. */
+private data class Place(val page: Page, val source: String = "")
 
 /** Tells whether the dock should be there: gone while scrolling down, back on the way up. */
 private class DockScroll(private val onChange: (Boolean) -> Unit) : NestedScrollConnection {
@@ -165,12 +174,21 @@ private fun GrabbitApp(
     val scope = rememberCoroutineScope()
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
     val page = if (aboutOpen && uiState.selectedTab == MainTab.SETTINGS) Page.ABOUT else uiState.selectedTab.page
+    val libraries = remember(uiState.appState.savedItems) { uiState.appState.savedItems.bySource() }
+    // Closes by itself when the last file in it is deleted
+    val source = uiState.openSource?.takeIf { name -> page == Page.GRAB && libraries.any { it.name == name } }
+    val place = if (source != null) Place(Page.SOURCE, source) else Place(page)
     BackHandler(enabled = page == Page.ABOUT) { aboutOpen = false }
-    val playerItems = uiState.playerItems
-    val playerOpen = uiState.playerItemId != null && playerItems.isNotEmpty()
+    BackHandler(enabled = source != null, onBack = viewModel::closeSource)
+    val playerWanted = uiState.playerItemId != null
+    // The queue outlives the player, and this runs again with every step of a download
+    val playerItems = remember(playerWanted, uiState.playerQueue, uiState.appState.savedItems, uiState.statuses) {
+        if (playerWanted) uiState.playerItems else emptyList()
+    }
+    val playerOpen = playerItems.isNotEmpty()
 
     var dockVisible by remember { mutableStateOf(true) }
-    LaunchedEffect(page) { dockVisible = true }
+    LaunchedEffect(place) { dockVisible = true }
     val dockScroll = remember {
         val accessibility = context.getSystemService(AccessibilityManager::class.java)
         // A screen reader could not find a dock that has left the screen
@@ -220,12 +238,14 @@ private fun GrabbitApp(
                 val pages = rememberSaveableStateHolder()
                 SharedTransitionLayout {
                     AnimatedContent(
-                        targetState = page,
+                        targetState = place,
                         transitionSpec = {
                             when {
-                                targetState == Page.ABOUT && initialState == Page.SETTINGS ->
+                                targetState.page == Page.ABOUT && initialState.page == Page.SETTINGS ||
+                                    targetState.page == Page.SOURCE && initialState.page == Page.GRAB ->
                                     (fadeIn(fade) + slideInHorizontally(slide) { it / 6 }) togetherWith fadeOut(leave)
-                                initialState == Page.ABOUT && targetState == Page.SETTINGS ->
+                                initialState.page == Page.ABOUT && targetState.page == Page.SETTINGS ||
+                                    initialState.page == Page.SOURCE && targetState.page == Page.GRAB ->
                                     fadeIn(fade) togetherWith (fadeOut(leave) + slideOutHorizontally(slide) { it / 6 })
                                 else -> fadeIn(fade) togetherWith fadeOut(leave)
                             }
@@ -234,11 +254,13 @@ private fun GrabbitApp(
                     ) { shown ->
                         val logo = Modifier.sharedElement(rememberSharedContentState("logo"), this@AnimatedContent)
                         // Every tab comes back where it was left
-                        pages.SaveableStateProvider(shown) {
-                            when (shown) {
+                        pages.SaveableStateProvider("${shown.page} ${shown.source}") {
+                            when (shown.page) {
                                 Page.GRAB -> GrabScreen(
                                     uiState = uiState,
+                                    libraries = libraries,
                                     contentPadding = padding(840),
+                                    boxesPerRow = (minOf(width, 840.dp) / 200.dp).toInt().coerceIn(2, 4),
                                     onUrlChange = viewModel::onUrlInputChange,
                                     onClearUrl = viewModel::clearUrlInput,
                                     onPaste = viewModel::pasteFromClipboard,
@@ -246,9 +268,18 @@ private fun GrabbitApp(
                                     onGrab = viewModel::onSaveNowClicked,
                                     onTogglePauseResume = viewModel::toggleTransferPauseResume,
                                     onCancelTransfer = viewModel::cancelTransfer,
-                                    onOpenPlayer = { item -> viewModel.openPlayer(item.id) },
+                                    onOpenPlayer = { item, among -> viewModel.openPlayer(item.id, among) },
                                     onOpenOptions = { item -> viewModel.openOptionsSheet(item.id) },
+                                    onOpenSource = viewModel::openSource,
                                     onViewAll = { viewModel.selectTab(MainTab.DOWNLOADS) },
+                                )
+
+                                Page.SOURCE -> SourceScreen(
+                                    library = libraries.firstOrNull { it.name == shown.source } ?: SourceLibrary(shown.source, emptyList()),
+                                    contentPadding = padding(1200),
+                                    onBack = viewModel::closeSource,
+                                    onOpenPlayer = { item, among -> viewModel.openPlayer(item.id, among) },
+                                    onOpenOptions = { item -> viewModel.openOptionsSheet(item.id) },
                                 )
 
                                 Page.STATUS -> StatusScreen(

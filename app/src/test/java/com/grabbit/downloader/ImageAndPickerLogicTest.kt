@@ -97,6 +97,8 @@ class ImageAndPickerLogicTest {
         val copy = playing.playerItems[1].copy(id = "saved", localFilePath = "/vault/c.mp4")
         val saved = playing.copy(appState = PersistedAppState(savedItems = listOf(copy)))
         assertEquals(SaveState.SAVED, saved.saveStateOf("whatsapp:c.mp4"))
+        val busy = saved.copy(savingStatuses = setOf("whatsapp:a.mp4", "whatsapp:c.mp4"))
+        assertEquals(busy.statuses.associate { it.source to busy.saveStateOf(it.source) }, busy.saveStatesOf(busy.statuses))
         // Saving must not swap the file under the player
         assertEquals(playing.playerItems, saved.playerItems)
     }

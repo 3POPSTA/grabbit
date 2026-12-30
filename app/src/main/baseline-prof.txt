@@ -1,0 +1,4 @@
+# Compiled when the app is installed instead of while it is used, so the first start and the first scroll are not
+# interpreted. The libraries bring rules like these for themselves; without this file Grabbit's own code had none.
+HSPLcom/grabbit/downloader/**;->**(**)**
+Lcom/grabbit/downloader/**;

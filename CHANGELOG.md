@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.5.0 (2026-12-30)
+
+### Added
+
+- The Grab tab shows a box for every platform you have saved from. Tap one to see and play everything from there.
+- Shelves with files you grabbed earlier, a new pick each day, and with your music.
+
+### Changed
+
+- Recent grabs shows four files and stays right below the link, also while something downloads. Hold one for its options.
+- A smaller download: parts of Python that Grabbit never uses are left out, and the media tools are packed more tightly.
+- Pictures on the Grab tab load as you scroll to them, and stay in memory longer on phones that have room for them.
+- Saving several files at once writes to storage less often.
+- Pages with many pictures are read faster.
+
+### Fixed
+
+- A cancelled download could leave its unfinished files behind.
+- Videos from an ordinary web page could show an internal name instead of no name.
+
 ## 1.4.0 (2026-12-26)
 
 ### Added

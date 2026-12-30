@@ -15,22 +15,27 @@
 
 </div>
 
-| Grab | Choose files | Choose a quality |
+| Home | Earlier files and music | One platform |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/home.png" width="230" alt="Grab screen with a link box and recent grabs"> | <img src="docs/screenshots/files.png" width="230" alt="Six pictures found at one link, with three of them ticked"> | <img src="docs/screenshots/quality.png" width="230" alt="Choosing a quality before downloading"> |
+| <img src="docs/screenshots/home.png" width="230" alt="Home screen with the link box, four recent grabs and a box for each platform"> | <img src="docs/screenshots/home-shelves.png" width="230" alt="Rows of files grabbed earlier and of music, at the bottom of the home screen"> | <img src="docs/screenshots/platform.png" width="230" alt="Everything saved from Instagram, with large pictures"> |
 
-| Status | Status preview | Downloads |
+| Choose files | Choose a quality | Downloads |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/status.png" width="230" alt="Status tab with two statuses in each row"> | <img src="docs/screenshots/status-preview.png" width="230" alt="A status open full screen, just saved to Downloads"> | <img src="docs/screenshots/downloads.png" width="230" alt="Downloads screen"> |
+| <img src="docs/screenshots/files.png" width="230" alt="Pictures found at one link, with some of them ticked"> | <img src="docs/screenshots/quality.png" width="230" alt="Choosing a quality before downloading"> | <img src="docs/screenshots/downloads.png" width="230" alt="Downloads screen with search and filters"> |
 
-| Player | Settings | About |
+| Status | Status preview | Player |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/player.png" width="230" alt="Full-screen player"> | <img src="docs/screenshots/settings.png" width="230" alt="Settings screen in the Dark theme"> | <img src="docs/screenshots/about.png" width="230" alt="About screen with the version, links and privacy"> |
+| <img src="docs/screenshots/status.png" width="230" alt="Status tab with two statuses in each row"> | <img src="docs/screenshots/status-preview.png" width="230" alt="A status open full screen, just saved to Downloads"> | <img src="docs/screenshots/player.png" width="230" alt="Full-screen player"> |
+
+| Dark theme | Settings | About |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/home-dark.png" width="230" alt="Home screen in the Dark theme"> | <img src="docs/screenshots/settings.png" width="230" alt="Settings screen in the Dark theme"> | <img src="docs/screenshots/about.png" width="230" alt="About screen with the version, links and privacy"> |
 
 <div align="center"><sub>Big Buck Bunny and Sintel © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. The other pictures were drawn for these screenshots.</sub></div>
 
 ## Features
 
+- **A home page made of your own files:** a box for every platform you save from, such as Instagram or TikTok. Tap one to see and play everything from there. Below are files you grabbed earlier, picked anew each day, and your music.
 - **Any link:** paste it, or use Share → Grabbit in another app. It recognises YouTube, Instagram, TikTok, Facebook, X, Pinterest, Reddit, SoundCloud, Vimeo and more, and also looks for media on ordinary web pages.
 - **Several links at once:** paste or share a text with more than one link. Grabbit looks them all up, and you tick what you want.
 - **Every file in a post:** a post with several photos and videos shows them all, so you choose which ones to save.
@@ -50,7 +55,7 @@ A site can change at any time, so some links may stop working. Private posts and
 
 You need a phone, tablet or Chromebook with Android 8.0 or newer. ARM processors (almost every phone) and 64-bit Intel or AMD processors are covered.
 
-1. On your phone, download [Grabbit.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit.apk) (68 MB).
+1. On your phone, download [Grabbit.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit.apk) (65 MB).
 2. Open the file. If Android asks, allow your browser to install unknown apps.
 3. Tap **Install**. If you already have Grabbit from this page, it updates and keeps your files.
 
@@ -60,9 +65,9 @@ From version 1.3.0 on you do this only once: later versions are offered inside t
 
 | File | For | Size |
 |---|---|---|
-| [Grabbit-arm64-v8a.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-arm64-v8a.apk) | Most phones from recent years | 24 MB |
-| [Grabbit-armeabi-v7a.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-armeabi-v7a.apk) | Older 32-bit phones | 23 MB |
-| [Grabbit-x86_64.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-x86_64.apk) | Chromebooks and emulators with an Intel or AMD processor | 26 MB |
+| [Grabbit-arm64-v8a.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-arm64-v8a.apk) | Most phones from recent years | 23 MB |
+| [Grabbit-armeabi-v7a.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-armeabi-v7a.apk) | Older 32-bit phones | 22 MB |
+| [Grabbit-x86_64.apk](https://github.com/3POPSTA/grabbit/releases/latest/download/Grabbit-x86_64.apk) | Chromebooks and emulators with an Intel or AMD processor | 25 MB |
 
 Most of the size is the media tools that Grabbit carries (Python, yt-dlp and FFmpeg). The few devices with a 32-bit Intel processor can use [version 1.0.0](https://github.com/3POPSTA/grabbit/releases/tag/v1.0.0). The [changelog](CHANGELOG.md) lists what is new.
 
@@ -102,16 +107,16 @@ rust/                      The engine
 │   ├── updates.rs         Finds and fetches new versions of Grabbit
 │   └── android.rs         The bridge to the app
 ├── pack/                  Makes the compressed Python, FFmpeg and yt-dlp archive,
-│                          without the FFmpeg libraries that Grabbit never uses
+│                          without the parts of them that Grabbit never uses
 └── tests/                 Tests, including downloads from a local server
 app/src/main/java/com/grabbit/downloader/
 ├── MainActivity.kt        The only screen host; receives shared links
 ├── core/                  The other end of the bridge
-├── data/                  Covers, gallery, sharing, notifications, app updates
+├── data/                  Library, covers, gallery, sharing, notifications, app updates
 ├── service/               Foreground service for running downloads
 └── ui/
     ├── GrabbitViewModel.kt
-    ├── screens/           Grab, Status, Downloads, Settings and About
+    ├── screens/           Grab, one platform, Status, Downloads, Settings and About
     ├── player/            Full-screen scrolling player
     ├── components/        Link picker, sheets, rows, buttons, navigation
     └── theme/             Colours, type, icons and motion
@@ -141,7 +146,7 @@ git clone https://github.com/3POPSTA/grabbit.git
 cd grabbit
 ./gradlew :app:assembleRelease                # app/build/outputs/apk/release
 ./gradlew :app:testDebugUnitTest              # test the screens
-cargo test --manifest-path rust/Cargo.toml    # test the engine
+cargo test --workspace --manifest-path rust/Cargo.toml    # test the engine
 ```
 
 The first build downloads yt-dlp, checks it against a fixed checksum, and takes several minutes. It makes one APK for each processor type and a universal one. To build for one type only, which is faster, add for example `-Pgrabbit.abis=arm64-v8a`. To try updates against a server of your own, add `-Pgrabbit.updateFeed=<address>`.

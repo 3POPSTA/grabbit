@@ -15,6 +15,12 @@ const UNUSED: &[&str] = &[
     "/include/", "/share/", "/pkgconfig/", "/__pycache__/", "/config-3", "_testcapi", "_testinternal", "_testlimited",
     "_testclinic", "_testbuffer", "_testmultiphase", "_testimportmultiple", "_testsinglephase",
     "/sqlite3/", "/_sqlite3", "/curses/", "/_curses", "/readline.",
+    // Tools for programmers, and slow stand-ins for modules that are here in C
+    "/doctest.py", "/pdb.py", "/bdb.py", "/pydoc.py", "/cgitb.py", "/xmlrpc/server.py", "/pickletools.py", "/cProfile.py",
+    "/profile.py", "/pstats.py", "/trace.py", "/tabnanny.py", "/_pydecimal.py", "/_pydatetime.py", "/_pyio.py", ".pyi",
+    // Elliptic curves of Cryptodome. yt-dlp takes only AES, Blowfish, RSA and CMAC from it, and Python has OpenSSL for the web
+    "/PublicKey/ECC.", "/PublicKey/_ec", "/PublicKey/_ed", "/PublicKey/_curve", "/PublicKey/_point.", "/PublicKey/_montgomery.",
+    "/PublicKey/_nist_ecc.", "/Protocol/DH.", "/Protocol/HPKE.", "/Signature/DSS.", "/Signature/eddsa.",
 ];
 
 pub struct Entry {
@@ -55,19 +61,56 @@ fn main() -> Result<(), Box<dyn Error>> {
     let name = |entry: &Entry| entry.path.rsplit('/').next().unwrap_or("").to_string();
     entries.sort_by_cached_key(|entry| (kind(entry), name(entry), entry.path.clone()));
 
-    // 16 MB is all the memory that unpacking needs on the phone
+    // Programs and text compress best with settings of their own, so each gets a stream. Together they are one tar file
+    let (programs, texts): (Vec<&Entry>, Vec<&Entry>) = entries.iter().partition(|entry| entry.data.starts_with(b"\x7fELF"));
+    let file = pack(&programs, File::create(output)?, program_stream(abi)?, false)?;
+    pack(&texts, file, text_stream()?, true)?.flush()?;
+    let raw: usize = entries.iter().map(|e| e.data.len()).sum();
+    println!("{abi}: {} files, {raw} bytes -> {} bytes", entries.len(), std::fs::metadata(output)?.len());
+    Ok(())
+}
+
+fn options() -> Result<LzmaOptions, Box<dyn Error>> {
     let mut options = LzmaOptions::new_preset(9 | liblzma::stream::PRESET_EXTREME)?;
+    // All the memory that unpacking needs on the phone
     options.dict_size(16 << 20);
+    Ok(options)
+}
+
+fn program_stream(abi: &str) -> Result<Stream, Box<dyn Error>> {
+    let mut options = options()?;
     let mut filters = Filters::new();
-    match abi.as_str() {
-        "arm64-v8a" => filters.arm64(),
-        "armeabi-v7a" => filters.arm_thumb(),
-        _ => filters.x86(),
-    };
+    match abi {
+        // Every instruction is 4 bytes long
+        "arm64-v8a" => {
+            options.literal_context_bits(2).literal_position_bits(2);
+            filters.arm64();
+        }
+        // 2 bytes
+        "armeabi-v7a" => {
+            options.literal_position_bits(1).position_bits(1);
+            filters.arm_thumb();
+        }
+        _ => {
+            filters.x86();
+        }
+    }
     filters.lzma2(&options);
-    let stream = Stream::new_stream_encoder(&filters, Check::Crc32)?;
-    let mut tar = tar::Builder::new(liblzma::write::XzEncoder::new_stream(File::create(output)?, stream));
-    for entry in &entries {
+    Ok(Stream::new_stream_encoder(&filters, Check::Crc32)?)
+}
+
+fn text_stream() -> Result<Stream, Box<dyn Error>> {
+    let mut options = options()?;
+    options.literal_context_bits(4).position_bits(0);
+    let mut filters = Filters::new();
+    filters.lzma2(&options);
+    Ok(Stream::new_stream_encoder(&filters, Check::Crc32)?)
+}
+
+/// Adds a compressed part of the tar file. Only the `last` one gets the mark that ends it.
+fn pack(entries: &[&Entry], file: File, stream: Stream, last: bool) -> Result<File, Box<dyn Error>> {
+    let mut tar = tar::Builder::new(liblzma::write::XzEncoder::new_stream(file, stream));
+    for entry in entries {
         let mut header = tar::Header::new_gnu();
         header.set_mode(0o700);
         header.set_mtime(0);
@@ -80,8 +123,10 @@ fn main() -> Result<(), Box<dyn Error>> {
             tar.append_data(&mut header, &entry.path, entry.data.as_slice())?;
         }
     }
-    tar.into_inner()?.finish()?.flush()?;
-    let raw: usize = entries.iter().map(|e| e.data.len()).sum();
-    println!("{abi}: {} files, {raw} bytes -> {} bytes", entries.len(), std::fs::metadata(output)?.len());
-    Ok(())
+    if last {
+        return Ok(tar.into_inner()?.finish()?);
+    }
+    tar.get_mut().try_finish()?;
+    // Dropping the builder would write the end mark
+    Ok(std::mem::ManuallyDrop::new(tar).get_ref().get_ref().try_clone()?)
 }

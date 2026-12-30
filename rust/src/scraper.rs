@@ -5,7 +5,7 @@ use crate::models::Category;
 use crate::{http, regex};
 use regex::Regex;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::hash_map::{Entry, HashMap};
 use url::Url;
 
 const MAX_HTML_BYTES: usize = 1_500_000;
@@ -191,44 +191,64 @@ pub fn extract_from_html(page_url: &str, html: &str) -> Option<Scraped> {
 
 fn images_in(page_url: &str, html: &str, plain: &str, meta: &HashMap<String, String>) -> Vec<ImageCandidate> {
     let mut images: Vec<ImageCandidate> = Vec::new();
-    let mut add = |raw: &str, width: i32, height: i32| {
-        let Some(url) = resolve(page_url, &unescape(raw)) else { return };
+    // Returns false once there is no room left. Pages can name thousands of pictures, and only the first few are used.
+    let mut add = |raw: &str, width: i32, height: i32| -> bool {
+        let full = images.len() >= MAX_IMAGES;
+        if full && width <= 0 {
+            return false;
+        }
+        let Some(url) = resolve(page_url, &unescape(raw)) else { return true };
         if !is_http(&url) || is_page_furniture(&url) {
-            return;
+            return true;
         }
         match images.iter_mut().find(|i| i.url == url) {
             Some(known) if known.width == 0 && width > 0 => (known.width, known.height) = (width, height),
             Some(_) => {}
+            None if full => {}
             None => images.push(ImageCandidate { url, width, height }),
         }
+        true
     };
 
     // Pinterest: the largest version of each pin that the page itself refers to
-    let mut pins: Vec<(String, u32, String)> = Vec::new();
+    let mut pins: Vec<(u32, &str)> = Vec::new();
+    let mut known_pins: HashMap<&str, usize> = HashMap::new();
     let pin_pattern = regex!(
         r#"(?i)https?://i\.pinimg\.com/(originals|[0-9]+x(?:[0-9]+)?)/([^\s"'<>\\]+?\.(?:jpg|jpeg|png|webp|gif))"#
     );
     for pin in pin_pattern.captures_iter(plain) {
-        let size = pin[1].to_ascii_lowercase();
-        let rank = if size == "originals" { u32::MAX } else { size.split('x').next().unwrap_or("").parse().unwrap_or(0) };
-        match pins.iter_mut().find(|p| p.0 == pin[2]) {
-            Some(known) if rank > known.1 => (known.1, known.2) = (rank, pin[0].to_string()),
-            Some(_) => {}
-            None => pins.push((pin[2].to_string(), rank, pin[0].to_string())),
+        let (Some(address), Some(size), Some(name)) = (pin.get(0), pin.get(1), pin.get(2)) else { continue };
+        let size = size.as_str();
+        let rank = if size.eq_ignore_ascii_case("originals") {
+            u32::MAX
+        } else {
+            size.split(['x', 'X']).next().unwrap_or("").parse().unwrap_or(0)
+        };
+        match known_pins.entry(name.as_str()) {
+            Entry::Occupied(known) => {
+                let known = &mut pins[*known.get()];
+                if rank > known.0 {
+                    *known = (rank, address.as_str());
+                }
+            }
+            Entry::Vacant(new) => {
+                new.insert(pins.len());
+                pins.push((rank, address.as_str()));
+            }
         }
     }
-    pins.sort_by(|a, b| b.1.cmp(&a.1));
-    pins.iter().for_each(|p| add(&p.2, 0, 0));
+    pins.sort_by_key(|pin| std::cmp::Reverse(pin.0));
+    pins.iter().all(|pin| add(pin.1, 0, 0));
 
     let json_keys = regex!(
         r#"(?i)"(?:display_url|display_src|original_image_url|image_url|full_image|orig_url|media_url_https)"\s*:\s*"(https?://[^"]+)""#
     );
-    json_keys.captures_iter(plain).for_each(|c| add(&c[1], 0, 0));
+    json_keys.captures_iter(plain).all(|c| add(&c[1], 0, 0));
     for pattern in [
         regex!(r#"(?i)https?://pbs\.twimg\.com/media/[A-Za-z0-9_\-]+(?:\.(?:jpg|jpeg|png|webp))?(?:\?[^\s"'<>\\]*)?"#),
         regex!(r"(?i)https?://(?:i\.redd\.it|i\.imgur\.com)/[A-Za-z0-9_\-]+\.(?:jpg|jpeg|png|gif|webp)"),
     ] {
-        pattern.find_iter(plain).for_each(|m| add(m.as_str(), 0, 0));
+        pattern.find_iter(plain).all(|m| add(m.as_str(), 0, 0));
     }
 
     let number = |key: &str| meta.get(key).and_then(|v| v.trim().parse().ok()).unwrap_or(0);
@@ -259,12 +279,11 @@ fn images_in(page_url: &str, html: &str, plain: &str, meta: &HashMap<String, Str
             .or(attr("src"));
         let Some(src) = src.filter(|s| !is_inline(s)) else { continue };
         let Some(url) = resolve(page_url, &unescape(src)) else { continue };
-        if links::ext_from_url(&url).is_none_or(|ext| links::is_image_ext(&ext)) {
-            add(&url, 0, 0);
+        if links::ext_from_url(&url).is_none_or(|ext| links::is_image_ext(&ext)) && !add(&url, 0, 0) {
+            break;
         }
     }
 
-    images.truncate(MAX_IMAGES);
     images
 }
 

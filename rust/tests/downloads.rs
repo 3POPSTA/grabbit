@@ -57,7 +57,8 @@ impl Server {
     }
 
     fn url(&self, name: &str) -> String {
-        format!("http://localhost:{}/{name}", self.port)
+        // Not "localhost": Windows tries its IPv6 address first and waits two seconds before each new connection
+        format!("http://127.0.0.1:{}/{name}", self.port)
     }
 
     fn serve(&self, mut stream: TcpStream) -> Option<()> {

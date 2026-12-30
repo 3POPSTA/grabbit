@@ -95,7 +95,10 @@ Google Sans Flex for titles, rows and buttons; Public Sans for everything that i
 
 - **Link card:** a pill field with Paste (Clear once something is in it), and the 56dp Grab it.
 - **Grabbing now:** only while downloading. Picture, title, live status, wavy progress, Pause or Resume and Cancel.
-- **Recent grabs:** only when something is saved. The three newest, in the same rows as Downloads.
+- **Recent grabs:** only when something is saved. The four newest as still tiles right below the link card, above "Grabbing now", so a download never moves them. Holding a tile opens its options.
+- **Your platforms:** a box for each place the user saves from, the most used first. The cover is made of their own newest files; there are no platform logos. Files from sites without a name are under "Other sites".
+- **Shelves:** "Grabbed earlier" (videos and images that are not in Recent grabs, a new pick each day, from three files on) and "Your music". They scroll sideways to the edge of the screen.
+- **Platform page:** opened from its box. Large 4:5 pictures, with filters only when there is more than one kind of file. The player stays within the platform.
 - **Downloads:** search and filters appear once something is saved. A row has a 104×64dp picture, title, source, size and date.
 - **Status:** All, Videos and Images above 3:4 pictures. A tap plays the status without saving it; the badge on the picture saves it and turns into a check. Before access is given, one button opens the folder picker.
 - **Settings:** "Saving & playback", then "Appearance" with the four themes as tiles, then About.

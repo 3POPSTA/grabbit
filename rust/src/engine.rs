@@ -76,6 +76,8 @@ pub struct Engine {
     /// Taken before the state is let go, so screens and the disk see changes in the order they were made.
     screen: Mutex<()>,
     disk: Mutex<()>,
+    /// When the list was last stored. Every write holds all downloads, so they share one clock.
+    persisted: Mutex<Instant>,
     jobs: Mutex<HashMap<String, Job>>,
     queue: Mutex<Queue>,
 }
@@ -122,19 +124,22 @@ impl Engine {
                 let _ = fs::remove_file(entry.path());
             }
         }
+        let (state, changed) = load_state(&state_file);
         let engine = Arc::new(Engine {
             host,
             analyzer: Analyzer::new(extractor.clone(), vault.join(".staging/info_cache")),
             extractor,
-            state: Mutex::new(load_state(&state_file)),
+            state: Mutex::new(state),
             vault,
             state_file,
             screen: Mutex::new(()),
             disk: Mutex::new(()),
+            persisted: Mutex::new(Instant::now()),
             jobs: Mutex::default(),
             queue: Mutex::default(),
         });
-        engine.change(|_| ());
+        // Runs while the app starts: what was just read is only written back when something in it changed
+        engine.publish(engine.lock(), true, changed);
         engine
     }
 
@@ -148,6 +153,25 @@ impl Engine {
         let result = edit(&mut state);
         self.publish(state, true, true);
         result
+    }
+
+    /// Like `change`, for edits that leave settings and saved files alone. The app then keeps the library it has
+    /// instead of reading all of it again.
+    fn change_transfers<T>(&self, edit: impl FnOnce(&mut Vec<Transfer>) -> T) -> T {
+        let mut state = self.lock();
+        let result = edit(&mut state.active_transfers);
+        self.publish(state, false, true);
+        result
+    }
+
+    /// True once per interval, for whichever download asks first.
+    fn persist_due(&self) -> bool {
+        let mut persisted = self.persisted.lock().unwrap_or_else(|e| e.into_inner());
+        let due = persisted.elapsed() >= PERSIST_EVERY;
+        if due {
+            *persisted = Instant::now();
+        }
+        due
     }
 
     fn publish(&self, state: MutexGuard<'_, AppState>, full: bool, persist: bool) {
@@ -216,8 +240,8 @@ impl Engine {
             return true;
         }
         let ids: Vec<String> = transfers.iter().map(|t| t.id.clone()).collect();
-        self.change(|state| {
-            state.active_transfers.splice(0..0, transfers);
+        self.change_transfers(|list| {
+            list.splice(0..0, transfers);
         });
         if !waiting {
             self.launch(ids);
@@ -323,7 +347,7 @@ impl Engine {
     }
 
     fn edit(&self, id: &str, edit: impl Fn(&mut Transfer)) {
-        self.change(|state| state.active_transfers.iter_mut().filter(|t| t.id == id).for_each(&edit));
+        self.change_transfers(|list| list.iter_mut().filter(|t| t.id == id).for_each(&edit));
     }
 
     pub fn pause_all(&self) {
@@ -337,8 +361,8 @@ impl Engine {
             return;
         }
         active.iter().for_each(|id| self.stop_job(id));
-        self.change(|state| {
-            for transfer in state.active_transfers.iter_mut().filter(|t| t.status == Status::Active) {
+        self.change_transfers(|list| {
+            for transfer in list.iter_mut().filter(|t| t.status == Status::Active) {
                 transfer.status = Status::Paused;
                 transfer.waiting_for_wifi |= for_wifi;
                 transfer.status_phase = None;
@@ -351,8 +375,8 @@ impl Engine {
         if !self.lock().active_transfers.iter().any(is_waiting) {
             return;
         }
-        let resumed: Vec<String> = self.change(|state| {
-            let waiting = state.active_transfers.iter_mut().filter(|t| is_waiting(t));
+        let resumed: Vec<String> = self.change_transfers(|list| {
+            let waiting = list.iter_mut().filter(|t| is_waiting(t));
             waiting
                 .map(|t| {
                     t.status = Status::Active;
@@ -379,9 +403,9 @@ impl Engine {
 
     pub fn cancel(&self, id: &str) {
         self.stop_job(id);
-        let removed = self.change(|state| {
-            let index = state.active_transfers.iter().position(|t| t.id == id)?;
-            Some(state.active_transfers.remove(index))
+        let removed = self.change_transfers(|list| {
+            let index = list.iter().position(|t| t.id == id)?;
+            Some(list.remove(index))
         });
         let _ = fs::remove_dir_all(self.stage_dir(id));
         if let Some(item) = removed {
@@ -507,9 +531,13 @@ impl Engine {
         }
         let _ = fs::remove_dir_all(&stage);
         let bytes = fs::metadata(&saved).map(|m| m.len() as i64).unwrap_or(0);
-        let thumbnail_path = self.host.thumbnail_for_file(id, &saved, &thumbnail_url, source).unwrap_or_default();
         let gallery_name = file_name(&title, "Grabbit Media", ext);
-        let media_store_uri = self.host.add_to_gallery(&saved, &gallery_name, links::mime_for_ext(ext, category), category);
+        // The picture may have to come from the network, and a long video takes a while to copy
+        let (thumbnail_path, media_store_uri) = std::thread::scope(|scope| {
+            let thumbnail = scope.spawn(|| self.host.thumbnail_for_file(id, &saved, &thumbnail_url, source));
+            let uri = self.host.add_to_gallery(&saved, &gallery_name, links::mime_for_ext(ext, category), category);
+            (thumbnail.join().ok().flatten().unwrap_or_default(), uri)
+        });
         Ok(SavedItem {
             id: id.to_string(),
             title,
@@ -569,9 +597,9 @@ impl Engine {
         if self.queue.lock().unwrap().waiting.is_empty() {
             return;
         }
-        self.change(|state| {
+        self.change_transfers(|list| {
             let queue = self.queue.lock().unwrap();
-            for transfer in state.active_transfers.iter_mut().filter(|t| t.status == Status::Active) {
+            for transfer in list.iter_mut().filter(|t| t.status == Status::Active) {
                 if queue.waiting.contains(&transfer.id) {
                     transfer.status_phase = Some(QUEUED.into());
                 }
@@ -616,6 +644,10 @@ impl Engine {
                     Ok(Err(Stop::Failed(message))) => run.fail(&friendly_error(&message)),
                     Err(_) => run.fail(RETRY_MESSAGE),
                 }
+            }
+            // `cancel` cleans up at once, but this run may have had its files open or written one more until now
+            if !engine.lock().active_transfers.iter().any(|t| t.id == id) {
+                let _ = fs::remove_dir_all(engine.stage_dir(&id));
             }
             let mut jobs = engine.jobs.lock().unwrap();
             if jobs.get(&id).is_some_and(|job| Arc::ptr_eq(&job.finished, &finished)) {
@@ -712,15 +744,10 @@ impl Run<'_> {
         let category_for = |mime: &str| {
             if item.quality_label.trim().is_empty() { links::infer_category(url, mime) } else { item.category }
         };
-        let persisted = Mutex::new(Instant::now());
         let on_progress = |p: Progress| {
             let title = title_for(p.file.disposition.as_deref());
             let category = category_for(&p.file.content_type);
-            let mut persisted = persisted.lock().unwrap();
-            let persist = persisted.elapsed() >= PERSIST_EVERY;
-            if persist {
-                *persisted = Instant::now();
-            }
+            let persist = self.engine.persist_due();
             let _ = self.edit(persist, |t| {
                 t.title = title;
                 t.category = category;
@@ -887,7 +914,7 @@ impl Run<'_> {
         let Some(streams) = streams else { return Ok(()) };
         let done: Vec<Mutex<(u64, u64, u64)>> = streams.iter().map(|_| Mutex::default()).collect();
         let moved = AtomicBool::new(false);
-        let shown = Mutex::new((Instant::now() - SHOW_EVERY, Instant::now()));
+        let shown = Mutex::new(Instant::now() - SHOW_EVERY);
         let report = |index: usize, p: Progress| {
             let before = std::mem::replace(&mut *done[index].lock().unwrap(), (p.done, p.file.total, p.speed));
             if before.1 > 0 && p.done > before.0 {
@@ -898,14 +925,11 @@ impl Run<'_> {
             // The total means nothing until every stream has reported its size
             let total = if sums.iter().all(|s| s.1 > 0) { sum(|s| s.1) } else { 0 };
             let mut shown = shown.lock().unwrap();
-            let persist = shown.1.elapsed() >= PERSIST_EVERY;
-            if shown.0.elapsed() < SHOW_EVERY && !persist {
+            if shown.elapsed() < SHOW_EVERY {
                 return;
             }
-            shown.0 = Instant::now();
-            if persist {
-                shown.1 = Instant::now();
-            }
+            *shown = Instant::now();
+            let persist = self.engine.persist_due();
             let _ = self.edit(persist, |t| {
                 t.progress_percent = percent(sum(|s| s.0), total).min(95).max(t.progress_percent);
                 t.downloaded_bytes = sum(|s| s.0) as i64;
@@ -972,19 +996,16 @@ impl Run<'_> {
 
     fn run_extractor(&self, target: &str, info_file: Option<&Path>) -> Result<(), Failure> {
         let args = self.extractor_args(target, info_file);
-        let shown = Mutex::new((Instant::now() - SHOW_EVERY, Instant::now()));
+        let shown = Mutex::new(Instant::now() - SHOW_EVERY);
         let on_line = |line: &str| {
             let finishing = extractor::is_finishing(line);
             let (percent, speed) = extractor::parse_progress(line);
             let mut shown = shown.lock().unwrap();
-            let persist = finishing || shown.1.elapsed() >= PERSIST_EVERY;
-            if !persist && shown.0.elapsed() < SHOW_EVERY {
+            if !finishing && shown.elapsed() < SHOW_EVERY {
                 return;
             }
-            shown.0 = Instant::now();
-            if persist {
-                shown.1 = Instant::now();
-            }
+            *shown = Instant::now();
+            let persist = finishing || self.engine.persist_due();
             let _ = self.edit(persist, |t| {
                 if finishing {
                     t.progress_percent = t.progress_percent.max(96);
@@ -1100,16 +1121,20 @@ impl Run<'_> {
     }
 }
 
-fn load_state(file: &Path) -> AppState {
+/// The second value tells whether anything differs from what is stored.
+fn load_state(file: &Path) -> (AppState, bool) {
     let mut state: AppState = fs::read(file).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default();
+    let before = (state.saved_items.len(), state.active_transfers.len());
     state.saved_items.retain(|i| !i.id.starts_with("seed-") && !i.local_file_path.is_empty() && Path::new(&i.local_file_path).exists());
     state.active_transfers.retain(|t| !t.id.starts_with("seed-"));
+    let mut changed = before != (state.saved_items.len(), state.active_transfers.len());
     // Downloads that were running when the app was closed can be resumed
     for transfer in state.active_transfers.iter_mut().filter(|t| t.status == Status::Active) {
         transfer.status = Status::Paused;
         transfer.status_phase = None;
+        changed = true;
     }
-    state
+    (state, changed)
 }
 
 fn percent(done: u64, total: u64) -> i32 {

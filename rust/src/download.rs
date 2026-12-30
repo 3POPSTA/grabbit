@@ -237,6 +237,7 @@ impl Job<'_> {
                         self.cancel.sleep(Duration::from_millis(300 * tries as u64));
                     }
                     running.fetch_sub(1, Ordering::AcqRel);
+                    self.cancel.wake(); // the loop below may stop waiting
                 });
             }
 

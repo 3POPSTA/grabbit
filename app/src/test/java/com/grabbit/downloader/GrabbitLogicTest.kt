@@ -39,9 +39,10 @@ class GrabbitLogicTest {
             item("2", "Second", 2000L, fav = true, platform = "YouTube"),
             item("3", "Third", 3000L, platform = "Instagram"),
             item("4", "Fourth", 4000L, platform = "YouTube"),
+            item("0", "Oldest", 500L, platform = "Vimeo"),
         )
         val ui = GrabbitUiState(appState = PersistedAppState(savedItems = items))
-        assertEquals(listOf("Fourth", "Third", "Second"), ui.recentSavedItems.map { it.title })
+        assertEquals(listOf("Fourth", "Third", "Second", "First"), ui.recentSavedItems.map { it.title })
         assertEquals(listOf("Second"), ui.copy(vaultSearchQuery = "favorite").filteredVaultItems.map { it.title })
         assertEquals(listOf("First"), ui.copy(vaultSearchQuery = "tiktok").filteredVaultItems.map { it.title })
     }

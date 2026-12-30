@@ -22,7 +22,12 @@ object MediaThumbnailHelper {
     private const val STATUS_THUMB_DIM = 640
     private const val JPEG_QUALITY = 85
 
-    private val memoryCache = object : LruCache<String, Bitmap>(12 * 1024) {
+    private val unsafeInName = Regex("[^A-Za-z0-9._-]")
+
+    /** In KB. 12 MB held about 20 pictures, so scrolling back decoded all of them again; larger phones can keep more. */
+    private val memoryCache = object : LruCache<String, Bitmap>(
+        (Runtime.getRuntime().maxMemory() / 1024 / 8).toInt().coerceIn(12 * 1024, 48 * 1024),
+    ) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             (value.allocationByteCount / 1024).coerceAtLeast(1)
     }
@@ -284,7 +289,7 @@ object MediaThumbnailHelper {
     }
 
     private fun sanitizeId(id: String): String {
-        val cleaned = id.replace(Regex("[^A-Za-z0-9._-]"), "_").take(80)
+        val cleaned = id.replace(unsafeInName, "_").take(80)
         return cleaned.ifBlank { "thumb" }
     }
 

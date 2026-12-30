@@ -173,6 +173,15 @@ fn choices_are_the_ones_the_site_has() {
 }
 
 #[test]
+fn an_ordinary_web_page_is_not_shown_under_an_internal_name() {
+    let platform = |key: &str| {
+        let info = Info::parse(&INFO.replace("Youtube", key)).unwrap();
+        to_analysis("https://example.org/a", "https://example.org/a", &info, "/i.json").platform
+    };
+    assert_eq!(["Generic", "HTML5MediaEmbed", " ", "Bandcamp"].map(platform), ["Web", "Web", "Web", "Bandcamp"]);
+}
+
+#[test]
 fn streams_match_what_the_extractor_would_take() {
     let info = Info::parse(INFO).unwrap();
     let ids = |category, audio, id, has_audio| {
@@ -239,6 +248,16 @@ fn pages_give_up_their_media() {
     let images = scraper::extract_from_html("https://example.org/post/42", html).unwrap();
     assert_eq!(images.images.iter().map(|i| i.url.as_str()).collect::<Vec<_>>(), ["https://example.org/b/a-900.jpg"]);
     assert!(scraper::extract_from_html("https://example.org/", "<p>Hello</p>").is_none());
+
+    // A crowded page gives its first pictures, each in the best size it is mentioned in
+    let pins: String = (0..500)
+        .map(|n| format!(r#"<img src="https://i.pinimg.com/236x/a/{n}.jpg"> "https://i.pinimg.com/736x/a/{n}.jpg" "#))
+        .collect();
+    let best = r#""https://i.pinimg.com/originals/a/499.jpg""#;
+    let crowded = scraper::extract_from_html("https://www.pinterest.com/", &(pins + best)).unwrap().images;
+    let urls: Vec<&str> = crowded.iter().map(|i| i.url.as_str()).collect();
+    assert_eq!((urls.len(), urls[0]), (20, "https://i.pinimg.com/originals/a/499.jpg"));
+    assert_eq!((urls[1], urls[19]), ("https://i.pinimg.com/736x/a/0.jpg", "https://i.pinimg.com/736x/a/18.jpg"));
 }
 
 #[test]

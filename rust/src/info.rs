@@ -218,7 +218,8 @@ pub fn to_analysis(original_url: &str, resolved_url: &str, root: &Info, info_pat
         .find(|t| !t.is_empty())
         .unwrap_or_default();
     let platform = match links::platform(resolved_url) {
-        "Web" if !target.extractor_key.trim().is_empty() && target.extractor_key != "Generic" => target.extractor_key.clone(),
+        // The two names yt-dlp has for an ordinary web page
+        "Web" if !["", "Generic", "HTML5MediaEmbed"].contains(&target.extractor_key.trim()) => target.extractor_key.clone(),
         known => known.to_string(),
     };
     let duration = if target.duration > 0.0 { target.duration } else { root.duration };

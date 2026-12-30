@@ -18,6 +18,7 @@ import com.grabbit.downloader.data.StatusFolders
 import com.grabbit.downloader.data.StorageHelper
 import com.grabbit.downloader.data.VaultFilter
 import com.grabbit.downloader.data.WhatsAppStatus
+import com.grabbit.downloader.data.source
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +40,8 @@ enum class StatusAccess {
 
 data class GrabbitUiState(
     val selectedTab: MainTab = MainTab.HOME,
+    /** The place whose files are open on the first tab. Null shows the tab itself. */
+    val openSource: String? = null,
     val freeStorageLabel: String = "",
     val urlInput: String = "",
     val vaultSearchQuery: String = "",
@@ -65,7 +68,7 @@ data class GrabbitUiState(
     val recentSavedItems: List<SavedMediaItem>
         get() = appState.savedItems
             .sortedByDescending { it.savedTimestampMs }
-            .take(3)
+            .take(4)
 
     val filteredVaultItems: List<SavedMediaItem>
         get() {
@@ -97,18 +100,36 @@ data class GrabbitUiState(
         else -> SaveState.NOT_SAVED
     }
 
+    /** [saveStateOf] for a whole list, without going through the library again for each. */
+    fun saveStatesOf(list: List<WhatsAppStatus>): Map<String, SaveState> {
+        val saved = appState.savedItems.mapTo(HashSet()) { it.sourceUrl }
+        return list.associate { status ->
+            status.source to when (status.source) {
+                in saved -> SaveState.SAVED
+                in savingStatuses -> SaveState.SAVING
+                else -> SaveState.NOT_SAVED
+            }
+        }
+    }
+
     /** What the player scrolls through: the list the user is looking at, or everything, newest first. */
     fun queueFor(itemId: String): List<String> {
         if (selectedTab == MainTab.STATUS) return filteredStatuses.map { it.source }
-        val visible = if (selectedTab == MainTab.DOWNLOADS) filteredVaultItems else emptyList()
+        val visible = when {
+            selectedTab == MainTab.DOWNLOADS -> filteredVaultItems
+            openSource != null -> appState.savedItems.filter { it.source == openSource }.sortedByDescending { it.savedTimestampMs }
+            else -> emptyList()
+        }
         return visible.ifEmpty { appState.savedItems.sortedByDescending { it.savedTimestampMs } }
             .map { it.id }
             .let { ids -> if (itemId in ids) ids else listOf(itemId) + ids }
     }
 
     val playerItems: List<SavedMediaItem>
-        get() = playerQueue.mapNotNull { id ->
-            findSavedItem(id) ?: statuses.firstOrNull { it.source == id }?.asPreview()
+        get() {
+            val saved = appState.savedItems.associateBy { it.id }
+            val watched = statuses.associateBy { it.source }
+            return playerQueue.mapNotNull { id -> saved[id] ?: watched[id]?.asPreview() }
         }
 
     fun findSavedItem(id: String?): SavedMediaItem? =
@@ -142,8 +163,16 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectTab(tab: MainTab) {
-        _uiState.update { it.copy(selectedTab = tab) }
+        _uiState.update { it.copy(selectedTab = tab, openSource = null) }
         refreshStatuses()
+    }
+
+    fun openSource(name: String) {
+        _uiState.update { it.copy(openSource = name) }
+    }
+
+    fun closeSource() {
+        _uiState.update { it.copy(openSource = null) }
     }
 
     /** Reads the status folders again, but only while they are on screen. */
@@ -258,7 +287,7 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(toastMessage = "No link found") }
             return
         }
-        _uiState.update { it.copy(selectedTab = MainTab.HOME, playerItemId = null, optionsSheetItemId = null) }
+        _uiState.update { it.copy(selectedTab = MainTab.HOME, openSource = null, playerItemId = null, optionsSheetItemId = null) }
         openLinks(links)
     }
 
@@ -412,8 +441,15 @@ class GrabbitViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(optionsSheetItemId = null) }
     }
 
-    fun openPlayer(itemId: String) {
-        _uiState.update { it.copy(optionsSheetItemId = null, playerItemId = itemId, playerQueue = it.queueFor(itemId)) }
+    /** [among] is the list the file was opened from, when that is not everything on the tab. */
+    fun openPlayer(itemId: String, among: List<SavedMediaItem>? = null) {
+        _uiState.update {
+            it.copy(
+                optionsSheetItemId = null,
+                playerItemId = itemId,
+                playerQueue = among?.map(SavedMediaItem::id) ?: it.queueFor(itemId),
+            )
+        }
     }
 
     fun closePlayer() {

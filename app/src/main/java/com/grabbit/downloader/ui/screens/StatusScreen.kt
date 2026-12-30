@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,7 +87,8 @@ fun StatusScreen(
     val addBusiness: @Composable (String) -> Unit = { label ->
         if (uiState.canAddBusiness) CtaButton(label, { choose(StatusFolders.WHATSAPP_BUSINESS) }, icon = Sym.Folder, tonal = true)
     }
-    val statuses = uiState.filteredStatuses
+    val statuses = remember(uiState.statuses, uiState.statusFilter) { uiState.filteredStatuses }
+    val saveStates = remember(statuses, uiState.appState.savedItems, uiState.savingStatuses) { uiState.saveStatesOf(statuses) }
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(150.dp),
@@ -142,7 +144,7 @@ fun StatusScreen(
                 itemsIndexed(statuses, key = { _, status -> status.source }, contentType = { _, _ -> "status" }) { index, status ->
                     StatusTile(
                         status = status,
-                        saveState = uiState.saveStateOf(status.source),
+                        saveState = saveStates.getValue(status.source),
                         onOpen = { onOpen(status) },
                         onSave = { onSave(status) },
                         modifier = Modifier

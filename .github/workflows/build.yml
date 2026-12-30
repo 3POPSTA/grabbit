@@ -29,6 +29,6 @@ jobs:
           rustup default stable
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
       - name: Test the engine
-        run: cargo test --locked --manifest-path rust/Cargo.toml
+        run: cargo test --locked --workspace --manifest-path rust/Cargo.toml
       - name: Run tests and build the app
         run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --console=plain

@@ -1,10 +1,13 @@
 //! Stops a running job at once, including any program it started.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Default)]
 struct Inner {
+    /// The same as `State::cancelled`. Read for every block that arrives, so it must not need the lock.
+    cancelled: AtomicBool,
     state: Mutex<State>,
     changed: Condvar,
 }
@@ -22,27 +25,36 @@ impl Cancel {
     pub fn set(&self) {
         let mut state = self.0.state.lock().unwrap();
         state.cancelled = true;
+        self.0.cancelled.store(true, Ordering::Release);
         state.children.iter().for_each(|pid| kill_group(*pid));
         self.0.changed.notify_all();
     }
 
     pub fn is_set(&self) -> bool {
-        self.0.state.lock().unwrap().cancelled
+        self.0.cancelled.load(Ordering::Acquire)
     }
 
     pub fn sleep(&self, time: Duration) {
         self.sleep_or(time, || false);
     }
 
-    /// Waits, but returns early when cancelled or when `done` turns true.
+    /// Makes everyone in `sleep_or` look at their condition again.
+    pub fn wake(&self) {
+        // Taking the lock first means that nobody is between looking and falling asleep
+        let _state = self.0.state.lock().unwrap();
+        self.0.changed.notify_all();
+    }
+
+    /// Waits, but returns early when cancelled, or when `done` turned true before a `wake`.
     pub fn sleep_or(&self, time: Duration, done: impl Fn() -> bool) {
-        const STEP: Duration = Duration::from_millis(25);
-        let mut left = time;
+        let until = Instant::now() + time;
         let mut state = self.0.state.lock().unwrap();
-        while !state.cancelled && !left.is_zero() && !done() {
-            let step = left.min(STEP);
-            state = self.0.changed.wait_timeout(state, step).unwrap().0;
-            left -= step;
+        while !state.cancelled && !done() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            state = self.0.changed.wait_timeout(state, left).unwrap().0;
         }
     }
 
